@@ -481,7 +481,7 @@
     <div class="split">
       <aside class="side">
         <div class="chips">${tabs.map(([v, l]) => `<button class="chip ${state.vet.tab === v ? 'active' : ''}" data-action="vetTab" data-v="${v}">${l} · ${byStatus(v).length}</button>`).join('')}</div>
-        ${sideList(list, i && i.id, (x) => `<span class="m">${x.starred ? '★ ' : ''}${timeAgo(x.createdAt)} · ${Math.round(vetScore(x) * 100)}%</span>`)}
+        <div class="side-items">${sideList(list, i && i.id, (x) => `<span class="m">${x.starred ? '★ ' : ''}${timeAgo(x.createdAt)} · ${Math.round(vetScore(x) * 100)}%</span>`)}</div>
       </aside>
       <section>
         ${!i ? `<div class="empty"><strong>${state.vet.tab === 'new' ? 'Vetting queue is clear' : 'Nothing here'}</strong>${state.vet.tab === 'new' ? 'New ideas from the bank show up here.' : ''}</div>` : `
@@ -497,7 +497,7 @@
               <input type="checkbox" data-bind="vet.checks.${esc(c.id)}" ${i.vet && i.vet.checks && i.vet.checks[c.id] ? 'checked' : ''}><span>${esc(c.text)}</span></label>`).join('')}</div>
             <div data-live="verdict">${LIVE.verdict(i)}</div>
             <div class="field"><label>Verdict notes</label><textarea data-bind="vet.notes" rows="2" placeholder="Why yes / no? What would make it stronger?">${esc(i.vet && i.vet.notes)}</textarea></div>
-            <div class="btn-row">
+            <div class="btn-row vet-actions">
               <button class="btn good" data-action="approve">✓ Approve</button>
               ${i.status !== 'parked' ? `<button class="btn" data-action="park">Park for later</button>` : ''}
               ${i.status !== 'new' ? `<button class="btn" data-action="requeue">Back to queue</button>` : ''}
@@ -523,7 +523,7 @@
     <div class="split">
       <aside class="side">
         <div class="chips">${[['all', 'All approved'], ['deck', 'On deck']].map(([v, l]) => `<button class="chip ${state.skel.tab === v ? 'active' : ''}" data-action="skelTab" data-v="${v}">${l}</button>`).join('')}</div>
-        ${sideList(list, i && i.id, (x) => { const st = skelStatus(x); return `<span class="m">${x.onDeck ? '<span class="pill deck">Deck</span>' : ''}${Math.round(st.pct * 100)}%</span>${bar(st.pct, st.ready ? 'good' : '')}`; })}
+        <div class="side-items">${sideList(list, i && i.id, (x) => { const st = skelStatus(x); return `<span class="m">${x.onDeck ? '<span class="pill deck">Deck</span>' : ''}${Math.round(st.pct * 100)}%</span>${bar(st.pct, st.ready ? 'good' : '')}`; })}</div>
       </aside>
       <section>
         ${!i ? `<div class="empty"><strong>No approved ideas yet</strong>Approve ideas in Vetting and they'll show up here.</div>` : `
@@ -594,7 +594,7 @@
     <div class="split">
       <aside class="side">
         <div class="chips">${[['production', 'In production'], ['published', 'Published']].map(([v, l]) => `<button class="chip ${state.prod.tab === v ? 'active' : ''}" data-action="prodTab" data-v="${v}">${l} · ${byStatus(v).length}</button>`).join('')}</div>
-        ${sideList(list, i && i.id, (x) => `<span class="m">${Math.round(prodPct(x) * 100)}%${x.prod && x.prod.publishDate ? ' · 📅 ' + esc(x.prod.publishDate) : ''}</span>${bar(prodPct(x), prodPct(x) === 1 ? 'good' : '')}`)}
+        <div class="side-items">${sideList(list, i && i.id, (x) => `<span class="m">${Math.round(prodPct(x) * 100)}%${x.prod && x.prod.publishDate ? ' · 📅 ' + esc(x.prod.publishDate) : ''}</span>${bar(prodPct(x), prodPct(x) === 1 ? 'good' : '')}`)}</div>
       </aside>
       <section>
         ${!i ? `<div class="empty"><strong>${state.prod.tab === 'production' ? 'Nothing in production' : 'Nothing published yet'}</strong>${state.prod.tab === 'production' ? 'Finish a skeleton and approve it for production.' : ''}</div>` : `
@@ -777,7 +777,8 @@
   function render() {
     pendingRender = false;
     main.innerHTML = VIEWS[state.view]();
-    $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
+    document.body.dataset.view = state.view;
+    $$('button[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
     updateCounts();
     updateSync();
     saveUI();
@@ -880,9 +881,46 @@
     setTimeout(() => { if (pendingRender && !isEditing()) render(); }, 50);
   });
 
-  $('#nav').addEventListener('click', (e) => {
+  document.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-view]');
-    if (b) go(b.dataset.view);
+    if (b && !main.contains(b)) go(b.dataset.view);
+  });
+
+  // Hide the phone tab bar / + button while the keyboard is up.
+  const isField = (el) => el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'checkbox' && el.type !== 'file';
+  document.addEventListener('focusin', (e) => { document.body.classList.toggle('typing', isField(e.target)); });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove('typing'); }, 50);
+  });
+
+  // ── Phone quick-capture sheet ───────────────────────────────────────────
+  let sheetAdded = 0;
+  function openSheet() {
+    sheetAdded = 0;
+    $('#sheetCount').textContent = 'Stays open so you can keep going.';
+    $('#sheet').classList.remove('hidden');
+    requestAnimationFrame(() => $('#sheet').classList.add('open'));
+    $('#sheetInput').focus();
+  }
+  function closeSheet() {
+    $('#sheet').classList.remove('open');
+    $('#sheetInput').blur();
+    setTimeout(() => $('#sheet').classList.add('hidden'), 200);
+  }
+  $('#fab').addEventListener('click', openSheet);
+  $$('[data-close-sheet]').forEach((el) => el.addEventListener('click', closeSheet));
+  $('#sheetForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#sheetInput');
+    if (!addIdea(input.value)) return;
+    input.value = '';
+    input.focus();
+    sheetAdded++;
+    $('#sheetCount').textContent = `${sheetAdded} idea${sheetAdded === 1 ? '' : 's'} banked — keep going.`;
+    if (!isEditing()) render();
+  });
+  $('#sheetInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#sheetForm').requestSubmit(); }
   });
   window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 

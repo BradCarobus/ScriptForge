@@ -284,3 +284,137 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; f
   .capture-main { flex-direction: column; }
   h1.page-title { font-size: 2.1rem; }
 }
+
+/* ── Phone layout ─────────────────────────────────────────────────────────
+   Everything below only applies on phones. Desktop never shows these pieces. */
+.nav .ico, .nav .lbl-s, .m-top, .fab, .sheet { display: none; }
+.side-items { display: flex; flex-direction: column; gap: 6px; }
+
+@media (max-width: 640px) {
+  :root { --tabbar: 64px; --safe-b: env(safe-area-inset-bottom, 0px); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; padding-bottom: calc(var(--tabbar) + var(--safe-b)); }
+
+  /* iOS zooms into any input under 16px — keep them at 16 */
+  input[type=text], input[type=password], input[type=url], input[type=date], input[type=number], textarea, select { font-size: 16px; padding: 11px 13px; border-radius: 10px; }
+
+  /* Top bar: just the logo, sync dot and two icons */
+  /* No backdrop-filter here: it would make the fixed tab bar position against the header */
+  .topbar { flex-wrap: nowrap; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; gap: 10px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
+  .logo { font-size: 1.6rem; }
+  .logo-sub { display: none; }
+  .sync { margin-left: auto; font-size: 0.65rem; }
+  .m-top { display: flex; gap: 2px; }
+  .m-top button { background: none; border: none; color: var(--muted); width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
+  .m-top button.active { color: var(--accent); background: var(--surface2); }
+  .m-top .ico { display: block; width: 21px; height: 21px; }
+  .ico { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Bottom tab bar */
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; order: 0; flex-basis: auto; gap: 0; overflow: visible;
+    height: calc(var(--tabbar) + var(--safe-b)); padding: 6px 4px var(--safe-b);
+    background: rgba(14,14,12,0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--border); }
+  .nav button { flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 0; border-radius: 12px; font-size: 0.68rem; font-weight: 500; position: relative; min-width: 0; }
+  .nav button:hover { background: none; }
+  .nav button.active { background: none; color: var(--accent); }
+  .nav .ico { display: block; width: 23px; height: 23px; }
+  .nav button.active .ico { stroke-width: 2.2; }
+  .nav .lbl { display: none; }
+  .nav .lbl-s { display: block; }
+  .nav button[data-view=hub] .lbl { display: block; }
+  .nav button[data-view=playbook], .nav button[data-view=settings] { display: none; }
+  .nav .badge { position: absolute; top: 0; left: calc(50% + 6px); font-size: 0.6rem; min-width: 17px; padding: 0 5px; line-height: 16px; background: var(--accent2); color: #fff; }
+  .nav button.active .badge { background: var(--accent2); color: #fff; }
+
+  /* Floating + for capturing an idea from anywhere */
+  .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(var(--tabbar) + var(--safe-b) + 16px); z-index: 21;
+    width: 58px; height: 58px; border-radius: 18px; border: none; background: var(--accent); color: var(--bg); font-size: 2rem; font-weight: 300; line-height: 1;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.2); cursor: pointer; transition: transform 0.15s; }
+  .fab:active { transform: scale(0.92); }
+  body.typing .nav, body.typing .fab { display: none; }
+  body.typing { padding-bottom: 0; }
+
+  /* Quick-capture sheet */
+  .sheet { display: block; position: fixed; inset: 0; z-index: 60; }
+  .sheet.hidden { display: none; }
+  .sheet-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.2s; }
+  .sheet-card { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); border-radius: 20px 20px 0 0;
+    padding: 10px 16px calc(16px + var(--safe-b)); display: flex; flex-direction: column; gap: 12px; transform: translateY(100%); transition: transform 0.22s ease-out; }
+  .sheet.open .sheet-backdrop { opacity: 1; }
+  .sheet.open .sheet-card { transform: translateY(0); }
+  .sheet-grab { width: 40px; height: 4px; border-radius: 4px; background: var(--border); margin: 0 auto 2px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-card textarea { min-height: 96px; font-size: 17px; }
+  .sheet-card .btn.primary { padding: 14px; font-size: 1rem; border-radius: 12px; }
+  .sheet-count { font-size: 0.8rem; text-align: center; }
+
+  /* Page chrome */
+  main { padding: 18px 16px 32px; }
+  .page-head { margin-bottom: 16px; }
+  .page-head p { font-size: 0.88rem; }
+  h1.page-title { font-size: 2.2rem; }
+  .card { padding: 16px; border-radius: 14px; }
+  .btn { padding: 10px 14px; border-radius: 10px; }
+  .btn.sm { padding: 7px 12px; }
+  .toast { top: calc(env(safe-area-inset-top, 0px) + 12px); bottom: auto; transform: translate(-50%, -30px); border-radius: 12px; }
+  .toast.show { transform: translate(-50%, 0); }
+
+  /* Hub */
+  .stats { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { padding: 14px; border-radius: 14px; }
+  .stat .num { font-size: 2.3rem; }
+  .card-head select { width: 100% !important; }
+  .row { border-radius: 12px; }
+  .row .progress { flex: 1; width: auto; }
+
+  /* Horizontal-scrolling filter chips */
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { padding: 8px 14px; font-size: 0.85rem; flex-shrink: 0; }
+
+  /* Idea bank */
+  .capture-main { flex-direction: row; }
+  .capture-main input { font-size: 16px; padding: 13px 14px; }
+  .capture-main .btn { padding: 0 16px; }
+  .toolbar { margin: 16px 0 12px; display: grid; grid-template-columns: 1fr 128px; gap: 10px; }
+  .toolbar > * { min-width: 0; }
+  .toolbar input[type=text] { max-width: none; }
+  .toolbar .chips { grid-column: 1 / -1; grid-row: 2; }
+  #bankSort { margin-left: 0; width: 100%; }
+  .idea-grid { grid-template-columns: 1fr; gap: 10px; }
+  .idea-card { border-radius: 14px; padding: 14px; }
+  .idea-card .title-input { font-size: 16px; }
+  .idea-card textarea { font-size: 15px; }
+  .star { font-size: 1.35rem; padding: 4px; }
+
+  /* Vetting / skeleton / production lists: a swipeable strip of cards */
+  .split { gap: 14px; }
+  .side { position: static; max-height: none; overflow: visible; }
+  .side-items { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 4px; gap: 8px; }
+  .side-items::-webkit-scrollbar { display: none; }
+  .side-item { flex: 0 0 72%; scroll-snap-align: start; border-radius: 12px; min-height: 72px; justify-content: space-between; }
+  .side-items > p { padding: 4px 0 !important; }
+  .editor-head .big-title { font-size: 1.75rem; }
+
+  /* Vetting: bigger tap targets + a thumb-reach action bar */
+  .check-item { padding: 14px; border-radius: 12px; font-size: 0.95rem; gap: 14px; }
+  .check-item input[type=checkbox] { width: 22px; height: 22px; }
+  .verdict { padding: 14px; gap: 14px; }
+  .verdict .score { font-size: 2.4rem; }
+  body[data-view=vet] .fab { display: none; }
+  .vet-actions { position: sticky; bottom: calc(var(--tabbar) + var(--safe-b) + 8px); z-index: 5; display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 8px;
+    margin: 0 -8px; padding: 8px; background: rgba(18,18,16,0.95); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 16px; }
+  .vet-actions .btn { padding: 13px 6px; font-size: 0.9rem; }
+  .vet-actions .btn.good { font-size: 1rem; }
+  .vet-actions .btn[data-action=del] { display: none; } /* still available from the Idea Bank */
+  body.typing .vet-actions { position: static; }
+
+  /* Production */
+  .subtabs { margin: 0 -16px 16px; padding: 0 12px; scrollbar-width: none; }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .beat { padding: 8px; }
+  .beat .n { width: 16px; }
+  .link { padding-left: 18px; }
+  .script-area { min-height: 55vh; padding: 14px; }
+  .thumb-cards { grid-template-columns: 1fr; }
+}
