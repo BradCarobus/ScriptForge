@@ -73,6 +73,7 @@
     clearTimeout(toast.timer);
     toast.timer = setTimeout(() => t.classList.remove('show'), 2000);
   }
+  window.SFToast = (msg) => toast(msg);
   function download(name, text, type) {
     const url = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
     const a = document.createElement('a');
@@ -296,6 +297,7 @@
       p.script = p.script ? p.script + '\n\n' + t : t;
       saveNow(i); render();
     },
+    present(el, i) { if (!Prompter.open(i)) toast('Write some script first'); },
     copyScript(el, i) { navigator.clipboard.writeText(i.prod.script || '').then(() => toast('Copied')); },
     downloadScript(el, i) { download(`script-${slug(pickedTitle(i))}.txt`, exportScript(i)); },
 
@@ -686,6 +688,7 @@
         <div class="script-stats"><span data-live="scriptStats" style="display:flex;gap:18px">${LIVE.scriptStats(i)}</span>
           <label>wpm <input type="number" data-bind="prod.wpm" value="${esc(p.wpm || 150)}" min="80" max="250"></label>
           <span class="btn-row" style="margin-left:auto">
+            <button class="btn sm primary" data-action="present" title="Teleprompter: one line at a time">▶ Present</button>
             <button class="btn sm" data-action="scriptTemplate" title="Insert section headings from your hook, beats and resolution">Insert structure</button>
             <button class="btn sm" data-action="copyScript">Copy</button>
             <button class="btn sm" data-action="downloadScript">Download .txt</button>
