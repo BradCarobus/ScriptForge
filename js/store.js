@@ -154,7 +154,14 @@
       checklist: {},
       publishDate: '',
       publishedUrl: '',
+      tasks: [],
+      projectNotes: '',
+      shorts: [],
     };
+  }
+
+  function blankShort(title) {
+    return { id: uid(), title: title || '', hook: '', visual: '', audio: '', script: '', shots: [], done: false, url: '', createdAt: Date.now() };
   }
 
   window.Store = {
@@ -162,6 +169,7 @@
     uid,
     blankIdea,
     blankProd,
+    blankShort,
 
     init() {
       readLocal();

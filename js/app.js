@@ -35,6 +35,7 @@
     vet: { tab: 'new', sel: null },
     skel: { tab: 'all', sel: null },
     prod: { tab: 'production', sel: null, sub: 'package' },
+    shorts: { tab: 'ready', video: 'all', sel: null, addTo: null },
   };
   try { Object.assign(state, JSON.parse(localStorage.getItem('sf_ui')) || {}); } catch (e) {}
   function saveUI() { try { localStorage.setItem('sf_ui', JSON.stringify(state)); } catch (e) {} }
@@ -112,6 +113,37 @@
     const c = (i.prod && i.prod.checklist) || {};
     return PROD_STEPS.filter((s) => c[s.id]).length / PROD_STEPS.length;
   }
+  // Older production data may predate tasks / shorts.
+  function ensureProd(i) {
+    if (!i.prod) i.prod = Store.blankProd(i);
+    i.prod.tasks = i.prod.tasks || [];
+    i.prod.shorts = i.prod.shorts || [];
+    return i.prod;
+  }
+  const SHORT_STATUS = { idea: 'Brainstorm', ready: 'Ready to shoot', done: 'Posted' };
+  function shortStatus(s) {
+    if (s.done) return 'done';
+    const has = (v) => !!String(v || '').trim();
+    return has(s.hook) && has(s.script) && (s.shots || []).some((x) => has(x.text)) ? 'ready' : 'idea';
+  }
+  function shortPill(s) {
+    const st = shortStatus(s);
+    return `<span class="pill ${{ idea: 'new', ready: 'production', done: 'published' }[st]}">${SHORT_STATUS[st]}</span>`;
+  }
+  // Every short across videos in production (or already published).
+  function allShorts() {
+    const out = [];
+    byStatus('production', 'published').forEach((i) => {
+      ((i.prod && i.prod.shorts) || []).forEach((s, n) => out.push({ i, s, n }));
+    });
+    return out;
+  }
+  function openTasks(i) { return ((i.prod && i.prod.tasks) || []).filter((t) => !t.done && String(t.text || '').trim()).length; }
+  function secs(text) {
+    const s = Math.round((words(text) / 150) * 60);
+    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
   function pickedTitle(i) {
     const t = (i.prod && i.prod.titles) || [];
     const p = t.find((x) => x.pick && x.text) || t.find((x) => x.text);
@@ -164,6 +196,17 @@
       const links = b.slice(1).map((x) => x.link || 'therefore');
       const and = links.filter((l) => l === 'and').length;
       return `<span><strong>${b.length}</strong> beats</span><span style="color:var(--accent2)">${links.filter((l) => l === 'but').length} BUT</span><span style="color:var(--good)">${links.filter((l) => l === 'therefore').length} THEREFORE</span>${and ? `<span style="color:var(--bad)">${and} AND THEN — rewrite these</span>` : ''}`;
+    },
+    shortStatus(i, el) { const s = i.prod.shorts[+el.dataset.n]; return s ? shortPill(s) : ''; },
+    shortStats(i, el) {
+      const s = i.prod.shorts[+el.dataset.n];
+      if (!s) return '';
+      const w = words(s.script);
+      return `${w} words · ≈ ${secs(s.script)}${w > 170 ? ' <span style="color:var(--bad)">— long for a Short</span>' : ''}`;
+    },
+    shotCount(i, el) {
+      const shots = ((i.prod.shorts[+el.dataset.n] || {}).shots || []).filter((x) => String(x.text || '').trim());
+      return `${shots.filter((x) => x.done).length} / ${shots.length} shot`;
     },
     scriptStats(i) {
       const w = words(i.prod.script);
@@ -297,7 +340,34 @@
       p.script = p.script ? p.script + '\n\n' + t : t;
       saveNow(i); render();
     },
-    present(el, i) { if (!Prompter.open(i)) toast('Write some script first'); },
+    present(el, i) { if (!Prompter.open({ id: i.id, script: i.prod.script })) toast('Write some script first'); },
+
+    // Project tasks
+    delTask(el, i) { i.prod.tasks.splice(+el.dataset.k, 1); saveNow(i); render(); },
+    clearDone(el, i) { i.prod.tasks = i.prod.tasks.filter((t) => !t.done); saveNow(i); render(); },
+
+    // Shorts
+    shortsTab(el) { state.shorts.tab = el.dataset.v; state.shorts.sel = null; render(); },
+    selectShort(el) { state.shorts.sel = el.dataset.short; render(); window.scrollTo({ top: 0 }); },
+    openShort(el) {
+      const found = allShorts().find((x) => x.s.id === el.dataset.short);
+      state.shorts.sel = el.dataset.short;
+      state.shorts.video = 'all';
+      state.shorts.tab = found ? shortStatus(found.s) : 'all';
+      go('shorts');
+    },
+    delShort(el, i) {
+      const n = +el.dataset.n;
+      if (!confirm(`Delete the short "${i.prod.shorts[n].title || 'Untitled short'}"?`)) return;
+      i.prod.shorts.splice(n, 1);
+      state.shorts.sel = null;
+      saveNow(i); render();
+    },
+    delShot(el, i) { i.prod.shorts[+el.dataset.n].shots.splice(+el.dataset.k, 1); saveNow(i); render(); },
+    presentShort(el, i) {
+      const s = i.prod.shorts[+el.dataset.n];
+      if (!Prompter.open({ id: i.id + ':' + s.id, script: s.script })) toast('Write the short’s script first');
+    },
     copyScript(el, i) { navigator.clipboard.writeText(i.prod.script || '').then(() => toast('Copied')); },
     downloadScript(el, i) { download(`script-${slug(pickedTitle(i))}.txt`, exportScript(i)); },
 
@@ -389,7 +459,7 @@
         <div class="card">
           <div class="card-head"><h2>Production queue — solid ideas to make</h2><span class="muted" style="font-size:.85rem">${prod.length} waiting</span></div>
           ${prod.length ? `<div class="row-list">${prod.map((i) => `<div class="row clickable" data-id="${i.id}" data-action="open">
-              <div class="grow"><div class="title">${esc(pickedTitle(i))}</div><div class="sub">Approved for production ${timeAgo(i.productionAt)}${i.prod && i.prod.publishDate ? ' · 📅 ' + esc(i.prod.publishDate) : ''}</div></div>
+              <div class="grow"><div class="title">${esc(pickedTitle(i))}</div><div class="sub">Approved for production ${timeAgo(i.productionAt)}${i.prod && i.prod.publishDate ? ' · 📅 ' + esc(i.prod.publishDate) : ''}${openTasks(i) ? ` · ${openTasks(i)} open task${openTasks(i) === 1 ? '' : 's'}` : ''}${(i.prod && i.prod.shorts || []).length ? ` · ${i.prod.shorts.filter((s) => shortStatus(s) === 'ready').length}/${i.prod.shorts.length} shorts ready` : ''}</div></div>
               ${bar(prodPct(i), prodPct(i) === 1 ? 'good' : '')}
             </div>`).join('')}</div>` : `<div class="empty"><strong>Queue is empty</strong>Approve a finished skeleton for production and it lands here.</div>`}
         </div>
@@ -397,6 +467,16 @@
 
       <div>
         <div class="card"><h3>Quick capture</h3>${captureForm(false)}</div>
+        ${(() => {
+          const ready = allShorts().filter((x) => shortStatus(x.s) === 'ready');
+          if (!allShorts().length) return '';
+          return `<div class="card">
+            <div class="card-head"><h3 style="margin:0">Shorts ready to shoot</h3><button class="btn sm" data-action="goto" data-v="shorts">All shorts →</button></div>
+            ${ready.length ? `<div class="row-list">${ready.slice(0, 5).map(({ i, s }) => `<div class="row clickable" data-action="openShort" data-short="${s.id}">
+              <div class="grow"><div class="title">${esc(s.title || 'Untitled short')}</div><div class="sub">For: ${esc(pickedTitle(i))}</div></div></div>`).join('')}</div>`
+              : `<p class="muted">None ready yet — give a short a hook, script and shot list.</p>`}
+          </div>`;
+        })()}
         <div class="card">
           <div class="card-head"><h3 style="margin:0">Needs vetting</h3>${queue.length ? `<button class="btn sm" data-action="goto" data-v="vet">Start vetting →</button>` : ''}</div>
           ${queue.length ? `<div class="row-list">${queue.slice(0, 5).map((i) => rowHTML(i, timeAgo(i.createdAt))).join('')}</div>` : `<p class="muted">Queue is clear.</p>`}
@@ -589,7 +669,11 @@
     const list = byStatus(state.prod.tab).sort((a, b) => (a.productionAt || 0) - (b.productionAt || 0));
     const i = pickSel(list, 'prod');
     if (i && !i.prod) { i.prod = Store.blankProd(i); saveNow(i); }
-    const subs = [['package', 'Title & Thumbnail'], ['train', 'But / Therefore'], ['hook', 'Hook & Resolution'], ['script', 'Script'], ['checklist', 'Checklist']];
+    if (i) ensureProd(i);
+    const nShorts = i ? i.prod.shorts.length : 0;
+    const nTasks = i ? openTasks(i) : 0;
+    const subs = [['package', 'Title & Thumbnail'], ['train', 'But / Therefore'], ['hook', 'Hook & Resolution'], ['script', 'Script'], ['checklist', 'Checklist'],
+      ['project', `Project${nTasks ? ' · ' + nTasks : ''}`], ['shorts', `Shorts${nShorts ? ' · ' + nShorts : ''}`]];
 
     return `
     <div class="page-head"><div><h1 class="page-title">Production</h1><p>Approved skeletons become videos here. Lock the packaging, build the story train, nail the hook and ending, then write.</p></div></div>
@@ -611,7 +695,7 @@
             </div>
           </div>
           <div class="subtabs">${subs.map(([v, l]) => `<button class="${state.prod.sub === v ? 'active' : ''}" data-action="sub" data-v="${v}">${l}</button>`).join('')}</div>
-          ${({ package: prodPackage, train: prodTrain, hook: prodHook, script: prodScript, checklist: prodChecklist }[state.prod.sub] || prodPackage)(i)}
+          ${({ package: prodPackage, train: prodTrain, hook: prodHook, script: prodScript, checklist: prodChecklist, project: prodProject, shorts: prodShorts }[state.prod.sub] || prodPackage)(i)}
         </div>`}
       </section>
     </div>`;
@@ -723,6 +807,151 @@
     </div>`;
   }
 
+  function prodProject(i) {
+    const tasks = i.prod.tasks.map((t, k) => ({ t, k }));
+    const open = tasks.filter(({ t }) => !t.done).sort((a, b) => (a.t.due || '9999').localeCompare(b.t.due || '9999') || a.k - b.k);
+    const done = tasks.filter(({ t }) => t.done);
+    const today = new Date().toISOString().slice(0, 10);
+    const row = ({ t, k }) => `<div class="option task ${t.done ? 'is-done' : ''} ${!t.done && t.due && t.due < today ? 'overdue' : ''}">
+        <input type="checkbox" data-bind="prod.tasks.${k}.done" data-rerender ${t.done ? 'checked' : ''} title="Done">
+        <input type="text" data-bind="prod.tasks.${k}.text" value="${esc(t.text)}" placeholder="Task">
+        <input type="date" data-bind="prod.tasks.${k}.due" value="${esc(t.due)}" title="Due date">
+        <button class="btn sm ghost" data-action="delTask" data-k="${k}" title="Delete">✕</button>
+      </div>`;
+    return `
+    <div class="card">
+      <div class="card-head"><h3 style="margin:0">Project to-dos</h3><span class="muted" style="font-size:.8rem">${done.length} of ${tasks.length} done · the stuff around the video: gear, props, emails, locations, sponsors…</span></div>
+      <form class="capture-main" data-form="task" style="margin-bottom:14px">
+        <input type="text" name="task" placeholder="Add a to-do and hit Enter" autocomplete="off">
+        <button class="btn primary" type="submit">Add</button>
+      </form>
+      ${open.length ? open.map(row).join('') : `<p class="muted" style="margin-bottom:8px">${tasks.length ? 'All done 🎉' : 'No to-dos yet.'}</p>`}
+      ${done.length ? `<div class="card-head" style="margin:18px 0 8px"><h3 style="margin:0">Done</h3><button class="btn sm ghost" data-action="clearDone">Clear done</button></div>${done.map(row).join('')}` : ''}
+    </div>
+    <div class="card">
+      <h3>Project notes</h3>
+      <textarea data-bind="prod.projectNotes" rows="5" placeholder="Budget, contacts, locations, gear list, deadlines…">${esc(i.prod.projectNotes)}</textarea>
+    </div>`;
+  }
+
+  function prodShorts(i) {
+    const list = i.prod.shorts;
+    return `
+    <div class="card">
+      <div class="card-head"><h3 style="margin:0">Shorts for this video</h3><span class="muted" style="font-size:.8rem">Brainstorm while you make the video. Post them before it drops to build hype.</span></div>
+      <form class="capture-main" data-form="short" style="margin-bottom:14px">
+        <input type="hidden" name="video" value="${i.id}">
+        <input type="text" name="title" placeholder="Short idea — hit Enter, keep going" autocomplete="off">
+        <button class="btn primary" type="submit">Add</button>
+      </form>
+      ${list.length ? `<div class="row-list">${list.map((s) => `<div class="row clickable" data-action="openShort" data-short="${s.id}">
+          <div class="grow"><div class="title">${esc(s.title || 'Untitled short')}</div>
+          <div class="sub">${shortPill(s)} ${(s.shots || []).length ? (s.shots || []).length + ' shots' : ''} ${s.script ? '· ≈ ' + secs(s.script) : ''}</div></div>
+          <span class="muted">Open →</span></div>`).join('')}</div>`
+        : `<div class="empty"><strong>No shorts yet</strong>Type a short idea above. Flesh it out later on the Shorts page.</div>`}
+    </div>`;
+  }
+
+  function shortForm(videos) {
+    if (!videos.length) return '';
+    const addTo = videos.find((v) => v.id === state.shorts.addTo) ? state.shorts.addTo : videos[0].id;
+    return `<div class="card"><form class="capture short-form" data-form="short">
+      <div class="capture-main">
+        ${videos.length > 1 ? `<select name="video" id="shortAddTo">${videos.map((v) => `<option value="${v.id}" ${v.id === addTo ? 'selected' : ''}>For: ${esc(pickedTitle(v))}</option>`).join('')}</select>` : `<input type="hidden" name="video" value="${addTo}">`}
+        <input type="text" name="title" placeholder="Brainstorm a short${videos.length === 1 ? ' for “' + esc(pickedTitle(videos[0])) + '”' : ''} — hit Enter" autocomplete="off">
+        <button class="btn primary" type="submit">Add</button>
+      </div></form></div>`;
+  }
+
+  function viewShorts() {
+    const videos = byStatus('production').sort((a, b) => (a.productionAt || 0) - (b.productionAt || 0));
+    videos.forEach(ensureProd);
+    const every = allShorts();
+    const st = state.shorts;
+    const inVideo = st.video === 'all' ? every : every.filter((x) => x.i.id === st.video);
+    const count = (t) => inVideo.filter((x) => t === 'all' || shortStatus(x.s) === t).length;
+    const list = inVideo.filter((x) => st.tab === 'all' || shortStatus(x.s) === st.tab)
+      .sort((a, b) => (a.s.createdAt || 0) - (b.s.createdAt || 0));
+    if (!list.find((x) => x.s.id === st.sel)) st.sel = list[0] ? list[0].s.id : null;
+    const cur = list.find((x) => x.s.id === st.sel);
+    const tabs = [['ready', 'Ready to shoot'], ['idea', 'Brainstorm'], ['done', 'Posted'], ['all', 'All']];
+    const vids = [...new Map(every.map((x) => [x.i.id, x.i])).values()];
+
+    return `
+    <div class="page-head"><div><h1 class="page-title">Shorts</h1><p>Hype the video before it drops. Brainstorm here, flesh each one out with a shot list, hook and script — then when it's time, open it and shoot it in an hour.</p></div></div>
+    ${videos.length ? shortForm(videos) : `<div class="empty" style="margin-bottom:16px"><strong>No videos in production</strong>Shorts hang off a video in production. Approve a skeleton for production first.</div>`}
+    ${every.length ? `
+    <div class="split">
+      <aside class="side">
+        <div class="chips">${tabs.map(([v, l]) => `<button class="chip ${st.tab === v ? 'active' : ''}" data-action="shortsTab" data-v="${v}">${l} · ${count(v)}</button>`).join('')}</div>
+        ${vids.length > 1 ? `<select id="shortsVideo" style="margin-bottom:6px"><option value="all">All videos</option>${vids.map((v) => `<option value="${v.id}" ${st.video === v.id ? 'selected' : ''}>${esc(pickedTitle(v))}</option>`).join('')}</select>` : ''}
+        <div class="side-items">${list.length ? list.map(({ i, s }) => `<button class="side-item ${s.id === st.sel ? 'active' : ''}" data-action="selectShort" data-short="${s.id}">
+            <span class="t">${esc(s.title || 'Untitled short')}</span>
+            <span class="m">${shortPill(s)} ${vids.length > 1 ? esc(pickedTitle(i)) : ''}</span></button>`).join('')
+          : '<p class="muted" style="font-size:.85rem;padding:8px 2px">Nothing here.</p>'}</div>
+      </aside>
+      <section>${cur ? shortEditor(cur) : `<div class="empty"><strong>Nothing in “${tabs.find((t) => t[0] === st.tab)[1]}”</strong>${st.tab === 'ready' ? 'A short is ready once it has a hook, a script and at least one shot.' : ''}</div>`}</section>
+    </div>` : ''}`;
+  }
+
+  function shortEditor({ i, s, n }) {
+    const P = (k) => `prod.shorts.${n}.${k}`;
+    const shots = s.shots || [];
+    return `
+    <div data-id="${i.id}">
+      <div class="editor-head">
+        <div style="flex:1;min-width:240px">
+          <input type="text" class="big-title" data-bind="${P('title')}" value="${esc(s.title)}" placeholder="Short title">
+          <div class="btn-row" style="margin-top:6px"><span data-live="shortStatus" data-n="${n}">${shortPill(s)}</span>
+            <button class="btn sm ghost" data-action="open">For: ${esc(pickedTitle(i))} →</button></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" data-action="presentShort" data-n="${n}">▶ Present</button>
+          <button class="btn ghost danger" data-action="delShort" data-n="${n}">Delete</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 style="margin:0">Shot list</h3><span class="muted mono" style="font-size:.75rem" data-live="shotCount" data-n="${n}">${LIVE.shotCount(i, { dataset: { n } })}</span></div>
+        ${shots.map((x, k) => `<div class="option shot ${x.done ? 'is-done' : ''}">
+          <input type="checkbox" data-bind="${P(`shots.${k}.done`)}" ${x.done ? 'checked' : ''} title="Got it">
+          <span class="mono muted" style="font-size:.75rem">${k + 1}</span>
+          <input type="text" data-bind="${P(`shots.${k}.text`)}" value="${esc(x.text)}" placeholder="Shot">
+          <button class="btn sm ghost" data-action="delShot" data-n="${n}" data-k="${k}">✕</button></div>`).join('')}
+        <form class="capture-main" data-form="shot" data-n="${n}">
+          <input type="text" name="shot" placeholder="Add a shot — e.g. “Close-up: hand slams the slushie on the counter”" autocomplete="off">
+          <button class="btn" type="submit">Add</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Hook</h3>
+        <div class="field" style="margin:0"><span class="hint">The first 1–2 seconds. What stops the scroll?</span>
+          <textarea data-bind="${P('hook')}" rows="2">${esc(s.hook)}</textarea></div>
+      </div>
+
+      <div class="card">
+        <div class="field-row">
+          <div class="field" style="margin:0"><label>Visual</label><span class="hint">What's on screen: framing, b-roll, text overlays, captions.</span>
+            <textarea data-bind="${P('visual')}" rows="4">${esc(s.visual)}</textarea></div>
+          <div class="field" style="margin:0"><label>Audio</label><span class="hint">Voiceover, music, trending sound, sound effects.</span>
+            <textarea data-bind="${P('audio')}" rows="4">${esc(s.audio)}</textarea></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 style="margin:0">Script</h3><span class="muted mono" style="font-size:.75rem" data-live="shortStats" data-n="${n}">${LIVE.shortStats(i, { dataset: { n } })}</span></div>
+        <textarea class="short-script" data-bind="${P('script')}" rows="8" placeholder="Short and punchy. ~60 seconds max is about 150 words.">${esc(s.script)}</textarea>
+      </div>
+
+      <div class="card">
+        <label class="check-item done-check ${s.done ? 'on' : ''}"><input type="checkbox" data-bind="${P('done')}" data-rerender ${s.done ? 'checked' : ''}>
+          <span><strong>Done — posted</strong><br><span class="muted" style="font-size:.85rem">Tick it once it's filmed, edited and up.</span></span></label>
+        <div class="field" style="margin:12px 0 0"><input type="url" data-bind="${P('url')}" value="${esc(s.url)}" placeholder="Link to the posted Short (optional)"></div>
+      </div>
+    </div>`;
+  }
+
   function viewPlaybook() {
     const card = (t, body) => `<div class="card">${'<h2>' + t + '</h2>'}${body}</div>`;
     return `
@@ -761,7 +990,7 @@
   }
 
   // ── Render / routing ────────────────────────────────────────────────────
-  const VIEWS = { hub: viewHub, bank: viewBank, vet: viewVet, skeleton: viewSkeleton, production: viewProduction, playbook: viewPlaybook, settings: viewSettings };
+  const VIEWS = { hub: viewHub, bank: viewBank, vet: viewVet, skeleton: viewSkeleton, production: viewProduction, shorts: viewShorts, playbook: viewPlaybook, settings: viewSettings };
 
   function go(view) {
     if (!VIEWS[view]) view = 'hub';
@@ -793,6 +1022,7 @@
       vet: byStatus('new').length,
       skeleton: byStatus('approved').length,
       production: byStatus('production').length,
+      shorts: allShorts().filter((x) => shortStatus(x.s) === 'ready').length,
     };
     $$('[data-count]').forEach((el) => { el.textContent = counts[el.dataset.count] || ''; });
   }
@@ -829,8 +1059,11 @@
       if (el.type === 'checkbox') {
         const ci = el.closest('.check-item');
         if (ci) ci.classList.toggle('on', el.checked);
+        const row = el.closest('.option');
+        if (row) row.classList.toggle('is-done', el.checked);
       }
       queueSave(idea.id);
+      if (/^prod\.shorts\.\d+\.done$/.test(el.dataset.bind)) toast(el.checked ? 'Nice — moved to Posted ✓' : 'Moved back out of Posted');
       if (el.hasAttribute('data-rerender')) render();
       else refreshLive(idea);
       updateCounts();
@@ -848,6 +1081,8 @@
   main.addEventListener('change', (e) => {
     const el = e.target;
     if (el.id === 'bankSort') { state.bank.sort = el.value; $('#bankGrid').innerHTML = bankGrid(); saveUI(); }
+    else if (el.id === 'shortsVideo') { state.shorts.video = el.value; state.shorts.sel = null; render(); }
+    else if (el.id === 'shortAddTo') { state.shorts.addTo = el.value; saveUI(); }
     else if (el.hasAttribute('data-deck') && el.value) {
       const i = Store.get(el.value);
       if (i) { i.onDeck = true; saveNow(i); toast('Added to On Deck'); render(); }
@@ -865,7 +1100,47 @@
     }
   });
 
+  // Add a row (task, short, shot), re-render, and keep typing in the same box.
+  function addAndRefocus(form, selector, fn) {
+    const input = form.querySelector(selector);
+    const text = input.value.trim();
+    if (!text) return;
+    fn(text);
+    render();
+    const again = $(`[data-form="${form.dataset.form}"] ${selector}`, main);
+    if (again) again.focus();
+  }
+
   main.addEventListener('submit', (e) => {
+    const kind = e.target.dataset && e.target.dataset.form;
+    if (kind === 'task' || kind === 'shot') {
+      e.preventDefault();
+      const idea = ideaFrom(e.target);
+      if (!idea) return;
+      ensureProd(idea);
+      if (kind === 'task') {
+        addAndRefocus(e.target, 'input[name=task]', (text) => { idea.prod.tasks.push({ id: Store.uid(), text, due: '', done: false }); saveNow(idea); });
+      } else {
+        const s = idea.prod.shorts[+e.target.dataset.n];
+        addAndRefocus(e.target, 'input[name=shot]', (text) => { s.shots = s.shots || []; s.shots.push({ id: Store.uid(), text, done: false }); saveNow(idea); });
+      }
+      return;
+    }
+    if (kind === 'short') {
+      e.preventDefault();
+      const idea = Store.get(e.target.querySelector('[name=video]').value);
+      if (!idea) return;
+      ensureProd(idea);
+      state.shorts.addTo = idea.id;
+      addAndRefocus(e.target, 'input[name=title]', (text) => {
+        const s = Store.blankShort(text);
+        idea.prod.shorts.push(s);
+        saveNow(idea);
+        toast('Short added 🎬');
+        if (state.view === 'shorts') { state.shorts.tab = 'idea'; state.shorts.video = 'all'; state.shorts.sel = s.id; }
+      });
+      return;
+    }
     const form = e.target.closest('[data-form="capture"]');
     if (!form) return;
     e.preventDefault();

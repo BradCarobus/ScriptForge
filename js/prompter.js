@@ -146,10 +146,11 @@
   }
   function onVisible() { if (el && document.visibilityState === 'visible') holdScreen(); }
 
-  function open(idea) {
-    steps = parse(idea.prod && idea.prod.script);
+  // doc = { id, script } — id is only used to remember the reading position.
+  function open(doc) {
+    steps = parse(doc && doc.script);
     if (!steps.length) return false;
-    ideaId = idea.id;
+    ideaId = doc.id;
     const saved = store(POS_KEY, {})[ideaId];
     idx = typeof saved === 'number' && saved < steps.length ? saved : 0;
     showAll = false;

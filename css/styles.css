@@ -474,3 +474,26 @@ body.presenting { overflow: hidden; }
   .pr-nav .pr-btn { flex: 1; padding: 15px; }
   .pr-nav .pr-btn.pr-primary { flex: 2; }
 }
+
+/* ── Project to-dos & Shorts ──────────────────────────────────────────────── */
+.option input[type=date] { width: auto; background: none; border-color: transparent; color: var(--muted); padding: 4px 6px; }
+.option input[type=date]:focus { border-color: var(--accent); }
+.option.task.overdue input[type=date] { color: var(--bad); }
+.option.task.overdue { border-color: rgba(255,93,93,0.4); }
+.option.is-done input[type=text] { text-decoration: line-through; color: var(--muted); }
+.option.is-done { opacity: 0.75; }
+.short-form select { width: auto; max-width: 40%; }
+.short-script { min-height: 180px; font-size: 1rem; line-height: 1.65; }
+.done-check { padding: 16px; }
+.done-check.on { border-color: var(--good); background: rgba(95,211,141,0.1); }
+
+@media (max-width: 640px) {
+  .option.task { flex-wrap: wrap; }
+  .option.task input[type=text] { flex: 1 1 calc(100% - 40px); }
+  .option.task input[type=date] { margin-left: 28px; font-size: 14px; }
+  .short-form .capture-main { flex-wrap: wrap; }
+  .short-form select { max-width: none; flex-basis: 100%; }
+  .short-form input[type=text] { flex: 1; min-width: 0; }
+  .option.shot input[type=text] { min-width: 0; }
+  .nav button { font-size: 0.64rem; }
+}
