@@ -149,12 +149,60 @@
 
   // ── Profile / analytics helpers ─────────────────────────────────────────
   const METRICS = {
-    long: [['views', 'Views'], ['impressions', 'Impressions'], ['ctr', 'CTR %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'text'],
+    long: [['views', 'Views'], ['length', 'Video length', 'dur'], ['impressions', 'Impressions'], ['ctr', 'CTR %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'dur'],
       ['watchHours', 'Watch hours'], ['likes', 'Likes'], ['comments', 'Comments'], ['subs', 'Subs gained']],
-    short: [['views', 'Views'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['likes', 'Likes'], ['comments', 'Comments'],
+    short: [['views', 'Views'], ['length', 'Video length', 'dur'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['likes', 'Likes'], ['comments', 'Comments'],
       ['shares', 'Shares'], ['subs', 'Subs gained']],
   };
   function num(v) { return v === '' || v == null || isNaN(+v) ? null : +v; }
+  // "12:34", "1:02:03", "45s", "12m". A bare number is minutes for long-form, seconds for shorts.
+  function parseDur(v, tab) {
+    const s = String(v == null ? '' : v).trim().toLowerCase();
+    if (!s) return null;
+    if (/^\d+(\.\d+)?$/.test(s)) return +s * (tab === 'short' ? 1 : 60);
+    const unit = s.match(/^(\d+(?:\.\d+)?)\s*(s|sec|m|min|h|hr)$/);
+    if (unit) return +unit[1] * ({ s: 1, sec: 1, m: 60, min: 60, h: 3600, hr: 3600 }[unit[2]]);
+    if (!/^\d+(:\d{1,2}){1,2}(\.\d+)?$/.test(s)) return null;
+    return s.split(':').reduce((t, p) => t * 60 + +p, 0);
+  }
+  function fmtDur(sec) {
+    if (sec == null) return '—';
+    sec = Math.round(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+  }
+  function metricVal(a, k, tab) {
+    const m = (METRICS[tab] || []).find((x) => x[0] === k);
+    return m && m[2] === 'dur' ? parseDur(a[k], tab) : num(a[k]);
+  }
+
+  // Captions: YouTube .sbv ("0:00:01.000,0:00:04.000" then text), plus .srt / .vtt.
+  function parseCaptions(text) {
+    const toSec = (t) => t.trim().replace(',', '.').split(':').reduce((s, p) => s * 60 + +p, 0);
+    const sbv = /^(\d+:\d{1,2}:\d{1,2}(?:\.\d+)?),(\d+:\d{1,2}:\d{1,2}(?:\.\d+)?)$/;
+    const arrow = /^((?:\d+:)?\d{1,2}:\d{1,2}[.,]\d+)\s*-->\s*((?:\d+:)?\d{1,2}:\d{1,2}[.,]\d+)/;
+    const cues = [];
+    let cur = null;
+    String(text || '').replace(/^﻿/, '').replace(/\r/g, '').split('\n').forEach((raw) => {
+      const l = raw.trim();
+      const m = l.match(sbv) || l.match(arrow);
+      if (m) { cur = { s: Math.round(toSec(m[1]) * 100) / 100, e: Math.round(toSec(m[2]) * 100) / 100, t: '' }; cues.push(cur); return; }
+      if (!l) { cur = null; return; }
+      if (cur) cur.t += (cur.t ? ' ' : '') + l.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+    });
+    return cues.filter((c) => c.t.trim());
+  }
+  function transcriptStats(tr) {
+    const cues = (tr && tr.cues) || [];
+    if (!cues.length) return null;
+    const w = cues.reduce((n, c) => n + words(c.t), 0);
+    // Speaking pace: words over the time captions are on screen, so pauses and B-roll gaps don't drag it down.
+    const spoken = cues.reduce((t, c) => t + Math.max(0, c.e - c.s), 0);
+    return { lines: cues.length, words: w, end: cues[cues.length - 1].e, wpm: spoken > 0 ? Math.round(w / (spoken / 60)) : null };
+  }
+  function transcriptText(tr, stamps) {
+    return ((tr && tr.cues) || []).map((c) => (stamps ? `[${fmtDur(c.s)}] ` : '') + c.t).join(stamps ? '\n' : ' ');
+  }
   function fmt(v) {
     if (v == null) return '—';
     const a = Math.abs(v);
@@ -173,17 +221,17 @@
   function profileItems(tab) {
     if (tab === 'long') {
       return byStatus('published').map((i) => ({
-        key: i.id, title: pickedTitle(i), a: i.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: 'analytics',
+        key: i.id, title: pickedTitle(i), a: i.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: 'analytics', tr: i.transcript, tPath: 'transcript',
         date: (i.prod && i.prod.publishDate) || isoDay(i.publishedAt), url: i.prod && i.prod.publishedUrl,
         datePath: 'prod.publishDate', urlPath: 'prod.publishedUrl', sub: i.past ? 'Logged past video' : '', idea: i,
       }));
     }
     const fromVideos = allShorts().filter((x) => x.s.done).map(({ i, s, n }) => ({
-      key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: `prod.shorts.${n}.analytics`,
+      key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: `prod.shorts.${n}.analytics`, tr: s.transcript, tPath: `prod.shorts.${n}.transcript`,
       date: s.postedDate || isoDay(s.doneAt), url: s.url, datePath: `prod.shorts.${n}.postedDate`, urlPath: `prod.shorts.${n}.url`, sub: 'For: ' + pickedTitle(i),
     }));
     const past = profileSettings().pastShorts.map((s, k) => ({
-      key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: '', bind: 'sbind', base: `pastShorts.${k}.analytics`,
+      key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: '', bind: 'sbind', base: `pastShorts.${k}.analytics`, tr: s.transcript, tPath: `pastShorts.${k}.transcript`,
       date: s.date, url: s.url, datePath: `pastShorts.${k}.date`, urlPath: `pastShorts.${k}.url`, sub: 'Logged past short', pastK: k,
     }));
     return fromVideos.concat(past);
@@ -445,6 +493,17 @@
     // Profile
     profileTab(el) { state.profile.tab = el.dataset.v; state.profile.open = null; render(); },
     toggleStats(el) { state.profile.open = state.profile.open === el.dataset.key ? null : el.dataset.key; render(); },
+    toggleTranscript(el) { state.profile.showT = state.profile.showT === el.dataset.key ? null : el.dataset.key; render(); },
+    copyTranscript(el, i) {
+      const tr = getPath(el.dataset.kind === 'sbind' ? profileSettings() : i, el.dataset.path);
+      navigator.clipboard.writeText(transcriptText(tr, false)).then(() => toast('Transcript copied'));
+    },
+    clearTranscript(el, i) {
+      if (!confirm('Remove this transcript?')) return;
+      if (el.dataset.kind === 'sbind') { const s = profileSettings(); setPath(s, el.dataset.path, null); Store.saveSettings(s); }
+      else { setPath(i, el.dataset.path, null); saveNow(i); }
+      render();
+    },
     delPastShort(el) {
       const s = profileSettings();
       if (!confirm('Remove this logged short?')) return;
@@ -1067,8 +1126,11 @@
 
   function statForm(it, tab) {
     const B = (k) => `data-${it.bind}="${it.base}.${k}"`;
+    const ph = (k) => (k === 'length' ? (tab === 'short' ? '0:45' : '12:34') : tab === 'short' ? '0:30' : '4:32');
     const field = ([k, label, type]) => `<label class="stat-field"><span>${label}</span>
-      <input type="${type === 'text' ? 'text' : 'number'}" ${B(k)} value="${esc(it.a[k] == null ? '' : it.a[k])}" ${type === 'text' ? 'placeholder="4:32"' : 'inputmode="decimal" step="any" min="0"'}></label>`;
+      <input type="${type === 'dur' ? 'text' : 'number'}" ${B(k)} value="${esc(it.a[k] == null ? '' : it.a[k])}" ${type === 'dur' ? `placeholder="${ph(k)}"` : 'inputmode="decimal" step="any" min="0"'}></label>`;
+    const ts = transcriptStats(it.tr);
+    const showT = state.profile.showT === it.key;
     return `<div class="stat-form">
       <div class="stat-grid">${METRICS[tab].map(field).join('')}</div>
       <div class="field-row" style="margin-top:12px">
@@ -1077,6 +1139,20 @@
       </div>
       <label class="stat-field" style="margin-top:12px"><span>What worked / what didn't</span>
         <textarea data-${it.bind}="${it.base}.notes" rows="2" placeholder="Hook landed? Thumbnail? Topic? Timing?">${esc(it.a.notes)}</textarea></label>
+      <div class="transcript-box">
+        <div class="card-head" style="margin:0">
+          <span class="stat-field"><span>Transcript</span></span>
+          <div class="btn-row">
+            ${ts ? `<button class="btn sm" data-action="toggleTranscript" data-key="${it.key}">${showT ? 'Hide' : 'View'}</button>
+              <button class="btn sm ghost" data-action="copyTranscript" data-kind="${it.bind}" data-path="${it.tPath}">Copy text</button>` : ''}
+            <span class="btn sm file-btn">${ts ? 'Replace' : 'Upload .sbv'}<input type="file" accept=".sbv,.srt,.vtt,text/plain,text/vtt" data-sbv="${it.tPath}" data-kind="${it.bind}" data-len="${it.base}.length"></span>
+            ${ts ? `<button class="btn sm ghost danger" data-action="clearTranscript" data-kind="${it.bind}" data-path="${it.tPath}">Remove</button>` : ''}
+          </div>
+        </div>
+        ${ts ? `<div class="muted transcript-meta">${esc(it.tr.name || 'captions')} · ${ts.lines} lines · ${ts.words.toLocaleString()} words · ${fmtDur(ts.end)} long${ts.wpm ? ` · ${ts.wpm} words/min` : ''}</div>`
+          : `<div class="muted transcript-meta">YouTube Studio → Subtitles → ⋮ → Download → .sbv. (.srt and .vtt work too.)</div>`}
+        ${ts && showT ? `<div class="transcript-view">${it.tr.cues.map((c) => `<div><span>${fmtDur(c.s)}</span>${esc(c.t)}</div>`).join('')}</div>` : ''}
+      </div>
       <div class="btn-row" style="margin-top:12px">
         <button class="btn primary sm" data-action="toggleStats" data-key="${it.key}">Done</button>
         ${it.url ? `<a class="btn sm ghost" href="${esc(/^https?:\/\//.test(it.url) ? it.url : '#')}" target="_blank" rel="noopener">Open video ↗</a>` : ''}
@@ -1094,10 +1170,10 @@
     const items = profileItems(tab);
     const computed = tab === 'long' ? COMPUTED : [];
     const zs = tab === 'long' ? zScores(items) : {};
-    const metrics = METRICS[tab].filter((m) => m[2] !== 'text');
+    const metrics = METRICS[tab];
     if (st.sort !== 'date' && !metrics.concat(computed).find((m) => m[0] === st.sort)) st.sort = 'views';
     const isZ = computed.some((m) => m[0] === st.sort);
-    const val = (it) => (st.sort === 'date' ? it.date || '' : isZ ? zs[it.key][st.sort] : num(it.a[st.sort]));
+    const val = (it) => (st.sort === 'date' ? it.date || '' : isZ ? zs[it.key][st.sort] : metricVal(it.a, st.sort, tab));
     const sorted = items.slice().sort((x, y) => {
       const a = val(x), b = val(y);
       if (st.sort === 'date') return String(b).localeCompare(String(a));
@@ -1122,7 +1198,7 @@
     const shortN = profileItems('short').length;
     const scoreChip = (it) => (tab === 'long' && st.sort !== 'score' && zs[it.key].score != null ? `<span>Score <strong>${fmtZ(zs[it.key].score)}</strong></span>` : '');
     const chips = (it) => scoreChip(it) + METRICS[tab].filter(([k]) => k !== 'views' && k !== st.sort && it.a[k] !== '' && it.a[k] != null)
-      .slice(0, 4).map(([k, l, t]) => `<span>${l.replace(' %', '')} <strong>${t === 'text' ? esc(it.a[k]) : fmt(num(it.a[k])) + (/%/.test(l) ? '%' : '')}</strong></span>`).join('');
+      .slice(0, 4).map(([k, l, t]) => `<span>${l.replace(' %', '')} <strong>${t === 'dur' ? esc(parseDur(it.a[k], tab) != null ? fmtDur(parseDur(it.a[k], tab)) : it.a[k]) : fmt(num(it.a[k])) + (/%/.test(l) ? '%' : '')}</strong></span>`).join('');
 
     return `
     <div class="profile-head card">
@@ -1169,7 +1245,7 @@
               <div class="sub">${it.date ? esc(it.date) : 'No date'}${it.sub ? ' · ' + esc(it.sub) : ''}</div>
               ${st.sort !== 'date' ? `<div class="perf-bar ${isZ && v != null && v < 0 ? 'neg' : ''}"><div style="width:${barPct(v)}%"></div></div>` : ''}
             </div>
-            <div class="perf-num" ${isZ && v == null ? `title="Needs ${esc(zs[it.key].missing.join(', '))}"` : ''}>${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : isZ ? `<strong>${fmtZ(v)}</strong><span>${st.sort === 'score' ? 'score' : st.sort === 'titleScore' ? 'title/thumb' : 'structure'}</span>` : `<strong>${fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
+            <div class="perf-num" ${isZ && v == null ? `title="Needs ${esc(zs[it.key].missing.join(', '))}"` : ''}>${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : isZ ? `<strong>${fmtZ(v)}</strong><span>${st.sort === 'score' ? 'score' : st.sort === 'titleScore' ? 'title/thumb' : 'structure'}</span>` : `<strong>${(METRICS[tab].find((m) => m[0] === st.sort) || [])[2] === 'dur' ? fmtDur(v) : fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
             ${perfBadge(num(it.a.views), med)}
           </div>
           ${isZ && v == null ? `<div class="metric-chips"><span>Needs ${esc(zs[it.key].missing.join(', '))} for this score</span></div>` : chips(it) ? `<div class="metric-chips">${chips(it)}</div>` : ''}
@@ -1339,6 +1415,22 @@
     else if (el.id === 'shortsVideo') { state.shorts.video = el.value; state.shorts.sel = null; render(); }
     else if (el.id === 'shortAddTo') { state.shorts.addTo = el.value; saveUI(); }
     else if (el.id === 'profileSort') { state.profile.sort = el.value; render(); }
+    else if (el.dataset.sbv && el.files[0]) {
+      const file = el.files[0];
+      const idea = ideaFrom(el);
+      const settingsBound = el.dataset.kind === 'sbind';
+      file.text().then((text) => {
+        const cues = parseCaptions(text);
+        if (!cues.length) { alert('No captions found in that file. Download the .sbv from YouTube Studio → Subtitles.'); return; }
+        const host = settingsBound ? profileSettings() : idea;
+        setPath(host, el.dataset.sbv, { name: file.name, uploadedAt: Date.now(), cues });
+        // Fill in video length from the last caption if it's blank.
+        if (!String(getPath(host, el.dataset.len) || '').trim()) setPath(host, el.dataset.len, fmtDur(cues[cues.length - 1].e));
+        if (settingsBound) Store.saveSettings(host); else saveNow(idea);
+        toast(`Transcript added — ${cues.length} lines`);
+        render();
+      });
+    }
     else if (el.dataset.simg && el.files[0]) {
       resizeImage(el.files[0], 200).then((data) => {
         const s = profileSettings();
