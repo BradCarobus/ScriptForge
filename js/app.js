@@ -36,6 +36,7 @@
     skel: { tab: 'all', sel: null },
     prod: { tab: 'production', sel: null, sub: 'package' },
     shorts: { tab: 'ready', video: 'all', sel: null, addTo: null },
+    profile: { tab: 'long', sort: 'views', open: null },
   };
   try { Object.assign(state, JSON.parse(localStorage.getItem('sf_ui')) || {}); } catch (e) {}
   function saveUI() { try { localStorage.setItem('sf_ui', JSON.stringify(state)); } catch (e) {} }
@@ -142,6 +143,71 @@
   function secs(text) {
     const s = Math.round((words(text) / 150) * 60);
     return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  // ── Profile / analytics helpers ─────────────────────────────────────────
+  const METRICS = {
+    long: [['views', 'Views'], ['impressions', 'Impressions'], ['ctr', 'CTR %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'text'],
+      ['watchHours', 'Watch hours'], ['likes', 'Likes'], ['comments', 'Comments'], ['subs', 'Subs gained']],
+    short: [['views', 'Views'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['likes', 'Likes'], ['comments', 'Comments'],
+      ['shares', 'Shares'], ['subs', 'Subs gained']],
+  };
+  function num(v) { return v === '' || v == null || isNaN(+v) ? null : +v; }
+  function fmt(v) {
+    if (v == null) return '—';
+    const a = Math.abs(v);
+    if (a >= 1e6) return (v / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
+    if (a >= 1e3) return (v / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K';
+    return String(Math.round(v * 10) / 10);
+  }
+  function isoDay(ts) { return ts ? new Date(ts).toISOString().slice(0, 10) : ''; }
+  function profileSettings() {
+    const s = Store.settings();
+    s.profile = s.profile || { name: '', handle: '', avatar: '' };
+    s.pastShorts = s.pastShorts || [];
+    return s;
+  }
+  // Every published long-form video or posted short, as a uniform row.
+  function profileItems(tab) {
+    if (tab === 'long') {
+      return byStatus('published').map((i) => ({
+        key: i.id, title: pickedTitle(i), a: i.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: 'analytics',
+        date: (i.prod && i.prod.publishDate) || isoDay(i.publishedAt), url: i.prod && i.prod.publishedUrl,
+        datePath: 'prod.publishDate', urlPath: 'prod.publishedUrl', sub: i.past ? 'Logged past video' : '', idea: i,
+      }));
+    }
+    const fromVideos = allShorts().filter((x) => x.s.done).map(({ i, s, n }) => ({
+      key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: `prod.shorts.${n}.analytics`,
+      date: s.postedDate || isoDay(s.doneAt), url: s.url, datePath: `prod.shorts.${n}.postedDate`, urlPath: `prod.shorts.${n}.url`, sub: 'For: ' + pickedTitle(i),
+    }));
+    const past = profileSettings().pastShorts.map((s, k) => ({
+      key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: '', bind: 'sbind', base: `pastShorts.${k}.analytics`,
+      date: s.date, url: s.url, datePath: `pastShorts.${k}.date`, urlPath: `pastShorts.${k}.url`, sub: 'Logged past short', pastK: k,
+    }));
+    return fromVideos.concat(past);
+  }
+  function median(xs) {
+    const v = xs.filter((x) => x != null && x > 0).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  }
+  function perfBadge(views, med) {
+    if (views == null) return '<span class="perf-badge none">No stats yet</span>';
+    if (!med) return '';
+    const x = views / med;
+    const cls = x >= 2 ? 'hot' : x >= 1.15 ? 'up' : x >= 0.85 ? 'mid' : 'down';
+    const lbl = x >= 2 ? '🔥 Outlier' : x >= 1.15 ? 'Above avg' : x >= 0.85 ? 'Average' : 'Below avg';
+    return `<span class="perf-badge ${cls}" title="Views compared with your median ${fmt(med)}">${lbl} · ${x.toFixed(1)}×</span>`;
+  }
+  function avatarHTML(p, cls) {
+    const img = imgSrc(p.avatar);
+    const letter = ((p.name || 'You').trim()[0] || 'Y').toUpperCase();
+    return `<span class="avatar ${cls || ''}">${img ? `<img src="${esc(img)}" alt="">` : esc(letter)}</span>`;
+  }
+  function updateProfileBtn() {
+    const btn = $('#profileBtn');
+    if (btn) btn.innerHTML = avatarHTML(profileSettings().profile);
   }
 
   function pickedTitle(i) {
@@ -341,6 +407,16 @@
       saveNow(i); render();
     },
     present(el, i) { if (!Prompter.open({ id: i.id, script: i.prod.script })) toast('Write some script first'); },
+
+    // Profile
+    profileTab(el) { state.profile.tab = el.dataset.v; state.profile.open = null; render(); },
+    toggleStats(el) { state.profile.open = state.profile.open === el.dataset.key ? null : el.dataset.key; render(); },
+    delPastShort(el) {
+      const s = profileSettings();
+      if (!confirm('Remove this logged short?')) return;
+      s.pastShorts.splice(+el.dataset.k, 1);
+      Store.saveSettings(s); state.profile.open = null; render();
+    },
 
     // Project tasks
     delTask(el, i) { i.prod.tasks.splice(+el.dataset.k, 1); saveNow(i); render(); },
@@ -952,6 +1028,122 @@
     </div>`;
   }
 
+  function statForm(it, tab) {
+    const B = (k) => `data-${it.bind}="${it.base}.${k}"`;
+    const field = ([k, label, type]) => `<label class="stat-field"><span>${label}</span>
+      <input type="${type === 'text' ? 'text' : 'number'}" ${B(k)} value="${esc(it.a[k] == null ? '' : it.a[k])}" ${type === 'text' ? 'placeholder="4:32"' : 'inputmode="decimal" step="any" min="0"'}></label>`;
+    return `<div class="stat-form">
+      <div class="stat-grid">${METRICS[tab].map(field).join('')}</div>
+      <div class="field-row" style="margin-top:12px">
+        <label class="stat-field"><span>Posted on</span><input type="date" data-${it.bind}="${it.datePath}" value="${esc(it.date)}"></label>
+        <label class="stat-field"><span>Link</span><input type="url" data-${it.bind}="${it.urlPath}" value="${esc(it.url)}" placeholder="https://…"></label>
+      </div>
+      <label class="stat-field" style="margin-top:12px"><span>What worked / what didn't</span>
+        <textarea data-${it.bind}="${it.base}.notes" rows="2" placeholder="Hook landed? Thumbnail? Topic? Timing?">${esc(it.a.notes)}</textarea></label>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn primary sm" data-action="toggleStats" data-key="${it.key}">Done</button>
+        ${it.url ? `<a class="btn sm ghost" href="${esc(/^https?:\/\//.test(it.url) ? it.url : '#')}" target="_blank" rel="noopener">Open video ↗</a>` : ''}
+        ${it.idea ? `<button class="btn sm ghost" data-action="open">Open in Production</button>` : ''}
+        ${it.pastK != null ? `<button class="btn sm ghost danger" data-action="delPastShort" data-k="${it.pastK}" style="margin-left:auto">Remove</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function viewProfile() {
+    const S = profileSettings();
+    const P = S.profile;
+    const st = state.profile;
+    const tab = st.tab === 'short' ? 'short' : 'long';
+    const items = profileItems(tab);
+    const metrics = METRICS[tab].filter((m) => m[2] !== 'text');
+    if (st.sort !== 'date' && !metrics.find((m) => m[0] === st.sort)) st.sort = 'views';
+    const val = (it) => (st.sort === 'date' ? it.date || '' : num(it.a[st.sort]));
+    const sorted = items.slice().sort((x, y) => {
+      const a = val(x), b = val(y);
+      if (st.sort === 'date') return String(b).localeCompare(String(a));
+      if (a == null && b == null) return String(y.date || '').localeCompare(String(x.date || ''));
+      if (a == null) return 1;
+      if (b == null) return -1;
+      return b - a;
+    });
+    const views = items.map((it) => num(it.a.views));
+    const med = median(views);
+    const total = views.reduce((s, v) => s + (v || 0), 0);
+    const subs = items.reduce((s, it) => s + (num(it.a.subs) || 0), 0);
+    const withViews = views.filter((v) => v != null).length;
+    const best = items.filter((it) => num(it.a.views) != null).sort((a, b) => num(b.a.views) - num(a.a.views))[0];
+    const top = Math.max(1, ...sorted.map((it) => (st.sort === 'date' ? 0 : val(it) || 0)));
+    const sortLabel = st.sort === 'date' ? '' : (METRICS[tab].find((m) => m[0] === st.sort) || [])[1];
+    const longN = byStatus('published').length;
+    const shortN = profileItems('short').length;
+    const chips = (it) => METRICS[tab].filter(([k]) => k !== 'views' && k !== st.sort && it.a[k] !== '' && it.a[k] != null)
+      .slice(0, 4).map(([k, l, t]) => `<span>${l.replace(' %', '')} <strong>${t === 'text' ? esc(it.a[k]) : fmt(num(it.a[k])) + (/%/.test(l) ? '%' : '')}</strong></span>`).join('');
+
+    return `
+    <div class="profile-head card">
+      <label class="avatar-upload" title="Change picture">${avatarHTML(P, 'lg')}<input type="file" accept="image/*" data-simg="profile.avatar"></label>
+      <div class="grow">
+        <input type="text" class="big-title" data-sbind="profile.name" value="${esc(P.name)}" placeholder="Your channel name">
+        <input type="text" class="handle-input" data-sbind="profile.handle" value="${esc(P.handle)}" placeholder="@handle">
+        <div class="muted" style="font-size:.85rem;margin-top:4px">${longN} long-form · ${shortN} shorts</div>
+      </div>
+    </div>
+
+    <div class="chips" style="margin:18px 0 14px">
+      <button class="chip ${tab === 'long' ? 'active' : ''}" data-action="profileTab" data-v="long">Long-form · ${longN}</button>
+      <button class="chip ${tab === 'short' ? 'active' : ''}" data-action="profileTab" data-v="short">Shorts · ${shortN}</button>
+    </div>
+
+    <div class="stats profile-stats">
+      <div class="stat"><div class="num">${items.length}</div><div class="lbl">${tab === 'long' ? 'Videos' : 'Shorts'} posted</div></div>
+      <div class="stat accent"><div class="num">${fmt(total)}</div><div class="lbl">Total views</div></div>
+      <div class="stat"><div class="num">${fmt(med)}</div><div class="lbl">Median views</div></div>
+      <div class="stat good"><div class="num">${subs ? '+' + fmt(subs) : '—'}</div><div class="lbl">Subs gained</div></div>
+      <div class="stat hot best"><div class="num">${best ? fmt(num(best.a.views)) : '—'}</div><div class="lbl">${best ? 'Best: ' + esc(best.title) : 'Best performer'}</div></div>
+      <div class="stat"><div class="num">${withViews}/${items.length}</div><div class="lbl">With stats logged</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>${tab === 'long' ? 'Long-form' : 'Shorts'} ranked</h2>
+        <label class="sort-by">Rank by <select id="profileSort">
+          ${metrics.map(([k, l]) => `<option value="${k}" ${st.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
+          <option value="date" ${st.sort === 'date' ? 'selected' : ''}>Newest</option>
+        </select></label>
+      </div>
+      ${sorted.length ? `<div class="perf-list">${sorted.map((it, r) => {
+        const v = val(it);
+        const open = st.open === it.key;
+        return `<div class="perf-row ${open ? 'open' : ''}" ${it.host}>
+          <div class="perf-main" data-action="toggleStats" data-key="${it.key}">
+            <span class="rank ${r < 3 && st.sort !== 'date' && v != null ? 'top' : ''}">${st.sort === 'date' ? '' : '#' + (r + 1)}</span>
+            <div class="grow">
+              <div class="title">${esc(it.title)}</div>
+              <div class="sub">${it.date ? esc(it.date) : 'No date'}${it.sub ? ' · ' + esc(it.sub) : ''}</div>
+              ${st.sort !== 'date' ? `<div class="perf-bar"><div style="width:${v != null ? Math.max(2, (v / top) * 100) : 0}%"></div></div>` : ''}
+            </div>
+            <div class="perf-num">${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : `<strong>${fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
+            ${perfBadge(num(it.a.views), med)}
+          </div>
+          ${chips(it) ? `<div class="metric-chips">${chips(it)}</div>` : ''}
+          ${open ? statForm(it, tab) : ''}
+        </div>`;
+      }).join('')}</div>` : `<div class="empty"><strong>No ${tab === 'long' ? 'published videos' : 'posted shorts'} yet</strong>${tab === 'long' ? 'Mark a video published in Production, or log a past one below.' : 'Tick “Done — posted” on a short, or log a past one below.'}</div>`}
+    </div>
+
+    <div class="card">
+      <h3>Log a past ${tab === 'long' ? 'video' : 'short'}</h3>
+      <p class="muted" style="font-size:.85rem;margin-bottom:12px">Made before ScriptForge? Add it so it's ranked with everything else.</p>
+      <form class="past-form" data-form="past">
+        <input type="hidden" name="kind" value="${tab}">
+        <input type="text" name="title" placeholder="${tab === 'long' ? 'Video' : 'Short'} title" autocomplete="off">
+        <input type="date" name="date" title="Posted on">
+        <input type="url" name="url" placeholder="Link (optional)">
+        <button class="btn primary" type="submit">Add</button>
+      </form>
+    </div>`;
+  }
+
   function viewPlaybook() {
     const card = (t, body) => `<div class="card">${'<h2>' + t + '</h2>'}${body}</div>`;
     return `
@@ -990,7 +1182,7 @@
   }
 
   // ── Render / routing ────────────────────────────────────────────────────
-  const VIEWS = { hub: viewHub, bank: viewBank, vet: viewVet, skeleton: viewSkeleton, production: viewProduction, shorts: viewShorts, playbook: viewPlaybook, settings: viewSettings };
+  const VIEWS = { hub: viewHub, bank: viewBank, vet: viewVet, skeleton: viewSkeleton, production: viewProduction, shorts: viewShorts, profile: viewProfile, playbook: viewPlaybook, settings: viewSettings };
 
   function go(view) {
     if (!VIEWS[view]) view = 'hub';
@@ -1013,6 +1205,7 @@
     $$('button[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
     updateCounts();
     updateSync();
+    updateProfileBtn();
     saveUI();
   }
 
@@ -1054,7 +1247,7 @@
     if (el.dataset.bind) {
       const idea = ideaFrom(el);
       if (!idea) return;
-      const val = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (+el.value || 0) : el.value;
+      const val = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (el.value === '' ? '' : +el.value) : el.value;
       setPath(idea, el.dataset.bind, val);
       if (el.type === 'checkbox') {
         const ci = el.closest('.check-item');
@@ -1063,10 +1256,17 @@
         if (row) row.classList.toggle('is-done', el.checked);
       }
       queueSave(idea.id);
+      if (/^prod\.shorts\.\d+\.done$/.test(el.dataset.bind)) setPath(idea, el.dataset.bind.replace(/done$/, 'doneAt'), el.checked ? Date.now() : null);
       if (/^prod\.shorts\.\d+\.done$/.test(el.dataset.bind)) toast(el.checked ? 'Nice — moved to Posted ✓' : 'Moved back out of Posted');
       if (el.hasAttribute('data-rerender')) render();
       else refreshLive(idea);
       updateCounts();
+    } else if (el.dataset.sbind) {
+      const s = profileSettings();
+      setPath(s, el.dataset.sbind, el.type === 'number' ? (el.value === '' ? '' : +el.value) : el.value);
+      clearTimeout(saveTimers.settings);
+      saveTimers.settings = setTimeout(() => Store.saveSettings(s), 400);
+      if (el.dataset.sbind.startsWith('profile.')) updateProfileBtn();
     } else if (el.dataset.cl !== undefined) {
       const s = Store.settings();
       s.checklist[+el.dataset.cl].text = el.value;
@@ -1083,6 +1283,15 @@
     if (el.id === 'bankSort') { state.bank.sort = el.value; $('#bankGrid').innerHTML = bankGrid(); saveUI(); }
     else if (el.id === 'shortsVideo') { state.shorts.video = el.value; state.shorts.sel = null; render(); }
     else if (el.id === 'shortAddTo') { state.shorts.addTo = el.value; saveUI(); }
+    else if (el.id === 'profileSort') { state.profile.sort = el.value; render(); }
+    else if (el.dataset.simg && el.files[0]) {
+      resizeImage(el.files[0], 200).then((data) => {
+        const s = profileSettings();
+        setPath(s, el.dataset.simg, data);
+        Store.saveSettings(s);
+        render();
+      }).catch(() => toast('Could not read that image'));
+    }
     else if (el.hasAttribute('data-deck') && el.value) {
       const i = Store.get(el.value);
       if (i) { i.onDeck = true; saveNow(i); toast('Added to On Deck'); render(); }
@@ -1124,6 +1333,34 @@
         const s = idea.prod.shorts[+e.target.dataset.n];
         addAndRefocus(e.target, 'input[name=shot]', (text) => { s.shots = s.shots || []; s.shots.push({ id: Store.uid(), text, done: false }); saveNow(idea); });
       }
+      return;
+    }
+    if (kind === 'past') {
+      e.preventDefault();
+      const f = e.target.elements;
+      const title = f.title.value.trim();
+      if (!title) { f.title.focus(); return; }
+      if (f.kind.value === 'long') {
+        const idea = Store.blankIdea(title);
+        idea.status = 'published';
+        idea.past = true;
+        idea.publishedAt = f.date.value ? new Date(f.date.value).getTime() : Date.now();
+        idea.prod = Store.blankProd(idea);
+        idea.prod.publishDate = f.date.value;
+        idea.prod.publishedUrl = f.url.value.trim();
+        Store.save(idea);
+        state.profile.open = idea.id;
+      } else {
+        const s = profileSettings();
+        const id = Store.uid();
+        s.pastShorts.push({ id, title, date: f.date.value, url: f.url.value.trim(), analytics: {} });
+        Store.saveSettings(s);
+        state.profile.open = id;
+      }
+      toast('Logged — add its stats');
+      render();
+      const first = $('.stat-form input', main);
+      if (first) first.focus();
       return;
     }
     if (kind === 'short') {
@@ -1202,7 +1439,7 @@
   });
   window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 
-  function resizeImage(file) {
+  function resizeImage(file, max = 640) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = reject;
@@ -1210,7 +1447,7 @@
         const img = new Image();
         img.onerror = reject;
         img.onload = () => {
-          const scale = Math.min(1, 640 / img.width);
+          const scale = Math.min(1, max / img.width);
           const c = document.createElement('canvas');
           c.width = Math.round(img.width * scale);
           c.height = Math.round(img.height * scale);

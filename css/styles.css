@@ -497,3 +497,70 @@ body.presenting { overflow: hidden; }
   .option.shot input[type=text] { min-width: 0; }
   .nav button { font-size: 0.64rem; }
 }
+
+/* ── Profile & analytics ──────────────────────────────────────────────────── */
+.profile-btn { background: none; border: none; padding: 0; cursor: pointer; flex-shrink: 0; border-radius: 50%; }
+.avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--surface3); color: var(--accent);
+  font-family: 'Bebas Neue', sans-serif; font-size: 1.25rem; border: 2px solid var(--border); transition: border-color 0.15s; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-btn:hover .avatar, .profile-btn.active .avatar { border-color: var(--accent); }
+.avatar.lg { width: 84px; height: 84px; font-size: 2.6rem; border-width: 3px; }
+.profile-head { display: flex; align-items: center; gap: 20px; }
+.avatar-upload { position: relative; cursor: pointer; flex-shrink: 0; }
+.avatar-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.avatar-upload::after { content: '✎'; position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; font-size: 0.8rem; }
+.profile-head .big-title { font-family: 'Bebas Neue', sans-serif; font-size: 2.2rem; line-height: 1.05; background: none; border: 1px solid transparent; padding: 2px 6px; margin-left: -6px; width: 100%; }
+.profile-head .big-title:hover, .handle-input:hover { border-color: var(--border); }
+.profile-head .big-title:focus, .handle-input:focus { border-color: var(--accent); }
+.handle-input { background: none !important; border: 1px solid transparent !important; padding: 2px 6px !important; margin-left: -6px; color: var(--muted) !important; font-family: 'DM Mono', monospace; font-size: 0.85rem !important; width: 100%; }
+.stat.best .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-stats .stat { cursor: default; }
+.sort-by { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+.sort-by select { width: auto; }
+
+.perf-list { display: flex; flex-direction: column; gap: 8px; }
+.perf-row { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; }
+.perf-row.open { border-color: var(--accent); }
+.perf-main { display: flex; align-items: center; gap: 14px; padding: 12px 14px; cursor: pointer; }
+.perf-main:hover .title { color: var(--accent); }
+.perf-main .grow { flex: 1; min-width: 0; }
+.perf-main .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-main .sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank { font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem; color: var(--muted); width: 38px; text-align: center; flex-shrink: 0; }
+.rank.top { color: var(--accent); }
+.perf-bar { height: 4px; background: var(--surface3); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+.perf-bar > div { height: 100%; background: var(--accent); border-radius: 4px; }
+.perf-num { text-align: right; flex-shrink: 0; min-width: 64px; }
+.perf-num strong { display: block; font-family: 'Bebas Neue', sans-serif; font-size: 1.7rem; font-weight: 400; line-height: 1; }
+.perf-num span { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.perf-badge { font-family: 'DM Mono', monospace; font-size: 0.68rem; padding: 3px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; background: var(--surface3); color: var(--muted); }
+.perf-badge.hot { background: rgba(255,107,53,0.18); color: var(--accent2); }
+.perf-badge.up { background: rgba(95,211,141,0.14); color: var(--good); }
+.perf-badge.down { background: rgba(255,93,93,0.12); color: var(--bad); }
+.metric-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 14px 12px 66px; font-size: 0.78rem; color: var(--muted); }
+.metric-chips strong { color: var(--text); font-weight: 500; }
+.stat-form { border-top: 1px solid var(--border); padding: 14px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.stat-field { display: flex; flex-direction: column; gap: 4px; }
+.stat-field > span { font-size: 0.75rem; color: var(--muted); }
+.past-form { display: grid; grid-template-columns: 2fr 160px 1.4fr auto; gap: 8px; }
+
+@media (max-width: 640px) {
+  .profile-btn { order: -1; }
+  .avatar { width: 32px; height: 32px; }
+  .profile-head { gap: 14px; }
+  .avatar.lg { width: 68px; height: 68px; font-size: 2.1rem; }
+  .profile-head .big-title { font-size: 1.8rem; }
+  .profile-stats .stat .num { font-size: 1.9rem; }
+  .perf-main { gap: 10px; padding: 12px 10px; flex-wrap: wrap; }
+  .rank { width: 28px; font-size: 1.35rem; }
+  .perf-main .grow { flex: 1 1 calc(100% - 120px); }
+  .perf-badge { margin-left: 38px; }
+  .metric-chips { padding: 0 12px 12px 48px; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .past-form { grid-template-columns: 1fr 1fr; }
+  .past-form input[name=title] { grid-column: 1 / -1; }
+  .past-form .btn { grid-column: 1 / -1; padding: 13px; }
+  .card-head .sort-by { width: 100%; }
+  .card-head .sort-by select { flex: 1; }
+}

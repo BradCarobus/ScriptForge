@@ -15,6 +15,7 @@ Open `index.html` (or host the folder on GitHub Pages / Firebase Hosting). Passw
 | **Production** | Title options + thumbnail mockups (pick the winners), the But/Therefore train, hook & resolution, the script (word count + runtime estimate), and a production checklist through to publishing. |
 | **Shorts** | Shorts to post before a video drops. Brainstorm them fast, then give each one a shot list, hook, visual, audio and script. They sort themselves into *Brainstorm*, *Ready to shoot* (hook + script + at least one shot) and *Posted*. The script opens in Present mode too. |
 | **Production → Project** | To-dos around the video that aren't the video itself (gear, props, emails, locations, sponsors), with due dates and notes. |
+| **Profile** (avatar, top left) | Your published videos and posted shorts, kept separate. Log each one's analytics (views, CTR, retention, subs, …) and rank them by any metric. Each gets a badge comparing its views to your median: 🔥 Outlier, Above avg, Average, Below avg. You can also log videos and shorts made before ScriptForge. |
 | **Playbook** | The script fundamentals, condensed. The full version is in [`docs/script-fundamentals.md`](docs/script-fundamentals.md). |
 
 ## Data & Firebase
