@@ -641,3 +641,5 @@ body.rpanel-open .fab { display: none; }
   .nav button { font-size: 0.6rem; }
   .nav .ico { width: 22px; height: 22px; }
 }
+
+.perf-bar.neg > div { background: var(--bad); }

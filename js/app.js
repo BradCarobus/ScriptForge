@@ -36,7 +36,7 @@
     skel: { tab: 'all', sel: null },
     prod: { tab: 'production', sel: null, sub: 'package' },
     shorts: { tab: 'ready', video: 'all', sel: null, addTo: null },
-    profile: { tab: 'long', sort: 'views', open: null },
+    profile: { tab: 'long', sort: 'score', open: null },
   };
   try { Object.assign(state, JSON.parse(localStorage.getItem('sf_ui')) || {}); } catch (e) {}
   function saveUI() { try { localStorage.setItem('sf_ui', JSON.stringify(state)); } catch (e) {} }
@@ -188,6 +188,38 @@
     }));
     return fromVideos.concat(past);
   }
+  // Long-form scores: z-scores against your own logged long-form videos.
+  // score = 0.25·z(CTR) + 0.30·z(avg % viewed) + 0.25·z(log10 views) + 0.20·z(subs per 1k views)
+  const COMPUTED = [['score', 'Overall score'], ['titleScore', 'Title/thumbnail score'], ['structScore', 'Structure score']];
+  const Z_PARTS = {
+    ctr: ['CTR', (a) => num(a.ctr)],
+    avg: ['avg % viewed', (a) => num(a.avgPct)],
+    views: ['views', (a) => (num(a.views) > 0 ? Math.log10(num(a.views)) : null)],
+    subs: ['subs gained', (a) => (num(a.views) > 0 && num(a.subs) != null ? (num(a.subs) / num(a.views)) * 1000 : null)],
+  };
+  function zScores(items) {
+    const z = {};
+    Object.entries(Z_PARTS).forEach(([k, [, f]]) => {
+      const xs = items.map((it) => f(it.a)).filter((v) => v != null);
+      const mean = xs.reduce((s, v) => s + v, 0) / (xs.length || 1);
+      const sd = Math.sqrt(xs.reduce((s, v) => s + (v - mean) ** 2, 0) / (xs.length || 1));
+      z[k] = (a) => { const v = f(a); return v == null ? null : sd > 0 ? (v - mean) / sd : 0; };
+    });
+    const out = {};
+    items.forEach((it) => {
+      const c = {}; Object.keys(Z_PARTS).forEach((k) => { c[k] = z[k](it.a); });
+      const missing = Object.keys(Z_PARTS).filter((k) => c[k] == null).map((k) => Z_PARTS[k][0]);
+      out[it.key] = {
+        score: missing.length ? null : 0.25 * c.ctr + 0.30 * c.avg + 0.25 * c.views + 0.20 * c.subs,
+        titleScore: c.ctr,
+        structScore: c.avg,
+        missing,
+      };
+    });
+    return out;
+  }
+  function fmtZ(v) { return v == null ? '—' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2); }
+
   function median(xs) {
     const v = xs.filter((x) => x != null && x > 0).sort((a, b) => a - b);
     if (!v.length) return null;
@@ -1060,9 +1092,12 @@
     const st = state.profile;
     const tab = st.tab === 'short' ? 'short' : 'long';
     const items = profileItems(tab);
+    const computed = tab === 'long' ? COMPUTED : [];
+    const zs = tab === 'long' ? zScores(items) : {};
     const metrics = METRICS[tab].filter((m) => m[2] !== 'text');
-    if (st.sort !== 'date' && !metrics.find((m) => m[0] === st.sort)) st.sort = 'views';
-    const val = (it) => (st.sort === 'date' ? it.date || '' : num(it.a[st.sort]));
+    if (st.sort !== 'date' && !metrics.concat(computed).find((m) => m[0] === st.sort)) st.sort = 'views';
+    const isZ = computed.some((m) => m[0] === st.sort);
+    const val = (it) => (st.sort === 'date' ? it.date || '' : isZ ? zs[it.key][st.sort] : num(it.a[st.sort]));
     const sorted = items.slice().sort((x, y) => {
       const a = val(x), b = val(y);
       if (st.sort === 'date') return String(b).localeCompare(String(a));
@@ -1077,11 +1112,16 @@
     const subs = items.reduce((s, it) => s + (num(it.a.subs) || 0), 0);
     const withViews = views.filter((v) => v != null).length;
     const best = items.filter((it) => num(it.a.views) != null).sort((a, b) => num(b.a.views) - num(a.a.views))[0];
-    const top = Math.max(1, ...sorted.map((it) => (st.sort === 'date' ? 0 : val(it) || 0)));
-    const sortLabel = st.sort === 'date' ? '' : (METRICS[tab].find((m) => m[0] === st.sort) || [])[1];
+    const top = Math.max(1, ...sorted.map((it) => (st.sort === 'date' || isZ ? 0 : val(it) || 0)));
+    // z-scores can be negative, so their bars run from the lowest to the highest score.
+    const zVals = isZ ? sorted.map(val).filter((v) => v != null) : [];
+    const zLo = Math.min(...zVals), zHi = Math.max(...zVals);
+    const barPct = (v) => (v == null ? 0 : isZ ? (zHi > zLo ? 6 + (94 * (v - zLo)) / (zHi - zLo) : 50) : Math.max(2, (v / top) * 100));
+    const sortLabel = st.sort === 'date' ? '' : (METRICS[tab].concat(computed).find((m) => m[0] === st.sort) || [])[1];
     const longN = byStatus('published').length;
     const shortN = profileItems('short').length;
-    const chips = (it) => METRICS[tab].filter(([k]) => k !== 'views' && k !== st.sort && it.a[k] !== '' && it.a[k] != null)
+    const scoreChip = (it) => (tab === 'long' && st.sort !== 'score' && zs[it.key].score != null ? `<span>Score <strong>${fmtZ(zs[it.key].score)}</strong></span>` : '');
+    const chips = (it) => scoreChip(it) + METRICS[tab].filter(([k]) => k !== 'views' && k !== st.sort && it.a[k] !== '' && it.a[k] != null)
       .slice(0, 4).map(([k, l, t]) => `<span>${l.replace(' %', '')} <strong>${t === 'text' ? esc(it.a[k]) : fmt(num(it.a[k])) + (/%/.test(l) ? '%' : '')}</strong></span>`).join('');
 
     return `
@@ -1112,7 +1152,9 @@
       <div class="card-head">
         <h2>${tab === 'long' ? 'Long-form' : 'Shorts'} ranked</h2>
         <label class="sort-by">Rank by <select id="profileSort">
+          ${computed.length ? `<optgroup label="Scores">${computed.map(([k, l]) => `<option value="${k}" ${st.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup><optgroup label="Metrics">` : ''}
           ${metrics.map(([k, l]) => `<option value="${k}" ${st.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
+          ${computed.length ? '</optgroup>' : ''}
           <option value="date" ${st.sort === 'date' ? 'selected' : ''}>Newest</option>
         </select></label>
       </div>
@@ -1125,15 +1167,15 @@
             <div class="grow">
               <div class="title">${esc(it.title)}</div>
               <div class="sub">${it.date ? esc(it.date) : 'No date'}${it.sub ? ' · ' + esc(it.sub) : ''}</div>
-              ${st.sort !== 'date' ? `<div class="perf-bar"><div style="width:${v != null ? Math.max(2, (v / top) * 100) : 0}%"></div></div>` : ''}
+              ${st.sort !== 'date' ? `<div class="perf-bar ${isZ && v != null && v < 0 ? 'neg' : ''}"><div style="width:${barPct(v)}%"></div></div>` : ''}
             </div>
-            <div class="perf-num">${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : `<strong>${fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
+            <div class="perf-num" ${isZ && v == null ? `title="Needs ${esc(zs[it.key].missing.join(', '))}"` : ''}>${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : isZ ? `<strong>${fmtZ(v)}</strong><span>${st.sort === 'score' ? 'score' : st.sort === 'titleScore' ? 'title/thumb' : 'structure'}</span>` : `<strong>${fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
             ${perfBadge(num(it.a.views), med)}
           </div>
-          ${chips(it) ? `<div class="metric-chips">${chips(it)}</div>` : ''}
+          ${isZ && v == null ? `<div class="metric-chips"><span>Needs ${esc(zs[it.key].missing.join(', '))} for this score</span></div>` : chips(it) ? `<div class="metric-chips">${chips(it)}</div>` : ''}
           ${open ? statForm(it, tab) : ''}
         </div>`;
-      }).join('')}</div>` : `<div class="empty"><strong>No ${tab === 'long' ? 'published videos' : 'posted shorts'} yet</strong>${tab === 'long' ? 'Mark a video published in Production, or log a past one below.' : 'Tick “Done — posted” on a short, or log a past one below.'}</div>`}
+      }).join('')}</div>${tab === 'long' ? `<p class="muted ref-foot">Overall score = 0.25·z(CTR) + 0.30·z(avg % viewed) + 0.25·z(log₁₀ views) + 0.20·z(subs gained per 1K views). Title/thumbnail score = z(CTR); structure score = z(avg % viewed). z means how far above (+) or below (−) your channel's average a video is, in standard deviations, compared with your other logged long-form videos, so 0 is average. Scores update as you log more videos.</p>` : ''}` : `<div class="empty"><strong>No ${tab === 'long' ? 'published videos' : 'posted shorts'} yet</strong>${tab === 'long' ? 'Mark a video published in Production, or log a past one below.' : 'Tick “Done — posted” on a short, or log a past one below.'}</div>`}
     </div>
 
     <div class="card">
