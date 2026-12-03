@@ -1,9 +1,12 @@
 // ─── Data layer ─────────────────────────────────────────────────────────────
 // Ideas live in one collection. Always cached in localStorage; mirrored to
 // Firestore when a Firebase config is present in config.js.
+// Research references share the `ideas` collection (kind: 'research') so they
+// sync under the same Firestore rules; they're kept in a separate map here.
 (function () {
   const LS_IDEAS = 'sf_ideas_v1';
   const LS_SETTINGS = 'sf_settings_v1';
+  const LS_RESEARCH = 'sf_research_v1';
   const FB_VERSION = '10.12.2';
 
   const DEFAULT_CHECKLIST = [
@@ -20,6 +23,7 @@
   ];
 
   let ideas = {};
+  let research = {};
   let settings = { checklist: DEFAULT_CHECKLIST.slice() };
   let db = null;
   let mode = 'local'; // 'local' | 'connecting' | 'firebase' | 'error'
@@ -31,6 +35,7 @@
 
   function readLocal() {
     try { ideas = JSON.parse(localStorage.getItem(LS_IDEAS)) || {}; } catch (e) { ideas = {}; }
+    try { research = JSON.parse(localStorage.getItem(LS_RESEARCH)) || {}; } catch (e) { research = {}; }
     try {
       const s = JSON.parse(localStorage.getItem(LS_SETTINGS));
       if (s && Array.isArray(s.checklist)) settings = s;
@@ -40,6 +45,7 @@
   function writeLocal() {
     try {
       localStorage.setItem(LS_IDEAS, JSON.stringify(ideas));
+      localStorage.setItem(LS_RESEARCH, JSON.stringify(research));
       localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
     } catch (e) {
       console.warn('localStorage write failed', e);
@@ -73,16 +79,23 @@
       let first = true;
       db.collection('ideas').onSnapshot((snap) => {
         const remote = {};
-        snap.forEach((d) => { remote[d.id] = d.data(); });
+        const remoteResearch = {};
+        snap.forEach((d) => {
+          const data = d.data();
+          if (data && data.kind === 'research') remoteResearch[d.id] = data;
+          else remote[d.id] = data;
+        });
         // First connect with an empty database: upload what's in this browser.
-        if (first && snap.empty && Object.keys(ideas).length) {
-          Object.values(ideas).forEach((i) => db.collection('ideas').doc(i.id).set(i));
+        if (first && snap.empty && (Object.keys(ideas).length || Object.keys(research).length)) {
+          Object.values(ideas).concat(Object.values(research)).forEach((i) => db.collection('ideas').doc(i.id).set(i));
         } else if (snap.metadata.hasPendingWrites) {
           // Echo of our own local write — data already matches, skip the re-render.
           ideas = remote;
+          research = remoteResearch;
           writeLocal();
         } else {
           ideas = remote;
+          research = remoteResearch;
           writeLocal();
           emit('remote');
         }
@@ -204,6 +217,24 @@
       if (db) db.collection('ideas').doc(id).delete();
     },
 
+    allResearch() { return Object.values(research); },
+    getResearch(id) { return research[id]; },
+    saveResearch(r) {
+      r.kind = 'research';
+      r.updatedAt = Date.now();
+      research[r.id] = r;
+      writeLocal();
+      if (db) {
+        db.collection('ideas').doc(r.id).set(JSON.parse(JSON.stringify(r)))
+          .catch((e) => { console.error(e); mode = 'error'; emit('mode'); });
+      }
+    },
+    removeResearch(id) {
+      delete research[id];
+      writeLocal();
+      if (db) db.collection('ideas').doc(id).delete();
+    },
+
     settings() { return settings; },
     saveSettings(next) {
       settings = next;
@@ -212,13 +243,14 @@
     },
 
     exportJSON() {
-      return JSON.stringify({ app: 'scriptforge', version: 2, exportedAt: new Date().toISOString(), settings, ideas: Object.values(ideas) }, null, 2);
+      return JSON.stringify({ app: 'scriptforge', version: 2, exportedAt: new Date().toISOString(), settings, ideas: Object.values(ideas), research: Object.values(research) }, null, 2);
     },
 
     importJSON(text) {
       const data = JSON.parse(text);
       if (!data || !Array.isArray(data.ideas)) throw new Error('Not a ScriptForge backup');
       data.ideas.forEach((i) => { if (i && i.id) this.save(i); });
+      (data.research || []).forEach((r) => { if (r && r.id) this.saveResearch(r); });
       if (data.settings && Array.isArray(data.settings.checklist)) this.saveSettings(data.settings);
       return data.ideas.length;
     },

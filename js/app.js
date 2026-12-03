@@ -76,6 +76,8 @@
     toast.timer = setTimeout(() => t.classList.remove('show'), 2000);
   }
   window.SFToast = (msg) => toast(msg);
+  // Research (js/research.js) borrows these; render/resizeImage are hoisted.
+  Research.init({ esc, toast, download, render: () => render(), resizeImage: (f, m) => resizeImage(f, m) });
   function download(name, text, type) {
     const url = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
     const a = document.createElement('a');
@@ -610,7 +612,7 @@
         <textarea data-bind="notes" rows="2" placeholder="Notes, angle, links…">${esc(i.notes)}</textarea>
         ${(i.tags || []).length ? `<div>${i.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join(' ')}</div>` : ''}
         <div class="foot">
-          <span>${pill(i)} ${i.onDeck ? '<span class="pill deck">On deck</span>' : ''} ${timeAgo(i.createdAt)}</span>
+          <span>${pill(i)} ${i.onDeck ? '<span class="pill deck">On deck</span>' : ''} ${Research.refsFor(i.id).length ? `<span class="pill" title="Linked research references">🔗 ${Research.refsFor(i.id).length}</span>` : ''} ${timeAgo(i.createdAt)}</span>
           <span class="btn-row"><button class="btn sm" data-action="open">${next}</button><button class="btn sm ghost danger" data-action="del" title="Delete">✕</button></span>
         </div>
       </div>`;
@@ -663,6 +665,7 @@
               <button class="btn ghost danger" data-action="del" style="margin-left:auto">Delete</button>
             </div>
           </div>
+          ${Research.refsCard(i.id)}
         </div>`}
       </section>
     </div>`;
@@ -731,6 +734,8 @@
               <div class="field"><label>Notes / references</label><textarea data-bind="${P('notes')}" rows="3" placeholder="Competing videos, links, research…">${esc(s.notes)}</textarea></div>
             </div>
           </div>
+
+          ${Research.refsCard(i.id)}
 
           <div class="btn-row" style="margin-top:16px">
             <button class="btn ghost" data-action="toVet">← Send back to vetting</button>
@@ -1172,6 +1177,14 @@
       <div class="row-list">${cl.map((c, n) => `<div class="option"><span class="mono muted" style="width:20px">${n + 1}</span><input type="text" data-cl="${n}" value="${esc(c.text)}" placeholder="A yes/no question every idea should pass"><button class="btn sm ghost danger" data-action="clDel" data-i="${n}">✕</button></div>`).join('')}</div>
     </div>
     <div class="card">
+      <h2>Research scoring</h2>
+      <p class="muted" style="margin:6px 0 14px">Freshness halves every <em>h</em> days. Lower it to favour newer references.</p>
+      <div class="field-row">
+        <label class="stat-field"><span>Shorts half-life (days)</span><input type="number" min="1" data-sbind="research.hlShort" value="${esc(Research.halfLives().short)}"></label>
+        <label class="stat-field"><span>Long-form half-life (days)</span><input type="number" min="1" data-sbind="research.hlLong" value="${esc(Research.halfLives().long)}"></label>
+      </div>
+    </div>
+    <div class="card">
       <h2>Data</h2>
       <p class="muted" style="margin:6px 0 14px">${mode === 'firebase' ? 'Connected to Firebase — your ideas sync across devices.' : mode === 'error' ? 'Firebase connection failed — check the config in js/config.js and your Firestore rules. Changes are still saved in this browser.' : mode === 'connecting' ? 'Connecting to Firebase…' : 'Saved in this browser only. Add your Firebase config to <span class="mono">js/config.js</span> to sync across devices.'}</p>
       <div class="btn-row">
@@ -1182,7 +1195,7 @@
   }
 
   // ── Render / routing ────────────────────────────────────────────────────
-  const VIEWS = { hub: viewHub, bank: viewBank, vet: viewVet, skeleton: viewSkeleton, production: viewProduction, shorts: viewShorts, profile: viewProfile, playbook: viewPlaybook, settings: viewSettings };
+  const VIEWS = { hub: viewHub, bank: viewBank, vet: viewVet, skeleton: viewSkeleton, production: viewProduction, shorts: viewShorts, research: () => Research.view(), profile: viewProfile, playbook: viewPlaybook, settings: viewSettings };
 
   function go(view) {
     if (!VIEWS[view]) view = 'hub';
@@ -1422,7 +1435,7 @@
     $('#sheetInput').blur();
     setTimeout(() => $('#sheet').classList.add('hidden'), 200);
   }
-  $('#fab').addEventListener('click', openSheet);
+  $('#fab').addEventListener('click', () => (state.view === 'research' ? Research.openNew() : openSheet()));
   $$('[data-close-sheet]').forEach((el) => el.addEventListener('click', closeSheet));
   $('#sheetForm').addEventListener('submit', (e) => {
     e.preventDefault();

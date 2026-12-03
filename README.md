@@ -10,6 +10,7 @@ Open `index.html` (or host the folder on GitHub Pages / Firebase Hosting). Passw
 |---|---|
 | **Hub** | Counts for everything (banked, awaiting vetting, approved, skeletons ready, in production, published), the pipeline bar, **On Deck** (the ideas you're working on now) and the **production queue**. |
 | **Idea Bank** | Dump every idea. Hit Enter and it's saved. Add `#tags` inline. Search, filter, star. |
+| **Research** | Reference videos from other creators, Shorts and long-form kept apart. Each gets an outlier multiplier (views ÷ the channel's typical views, falling back to subscribers) and a score: log₂(outlier) × freshness × your 1–5 ratings. Freshness halves every 30 days for Shorts and 180 for long-form (adjustable in ⚙ Settings). Sort, filter by tag, source, niche and age, link references to ideas, and export everything as CSV. Stored alongside ideas (`kind: "research"`) so it syncs under the same Firestore rules. |
 | **Vetting** | Run each idea through a yes/no checklist (you can edit it in ⚙ Settings). Approve, park, or reject. |
 | **Skeletons** | For approved ideas: title, thumbnail mockup (with live YouTube preview), hook, stakes, outline, payoff, target viewer. When the required parts are filled in, approve it for production. |
 | **Production** | Title options + thumbnail mockups (pick the winners), the But/Therefore train, hook & resolution, the script (word count + runtime estimate), and a production checklist through to publishing. |

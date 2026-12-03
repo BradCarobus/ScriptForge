@@ -40,6 +40,7 @@
     <nav id="nav" class="nav">
       <button data-view="hub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg><span class="lbl">Hub</span></button>
       <button data-view="bank"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span class="lbl">Idea Bank</span><span class="lbl-s">Ideas</span> <span class="badge" data-count="bank"></span></button>
+      <button data-view="research"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg><span class="lbl">Research</span><span class="lbl-s">Research</span></button>
       <button data-view="vet"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span class="lbl">Vetting</span><span class="lbl-s">Vet</span> <span class="badge" data-count="vet"></span></button>
       <button data-view="skeleton"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span class="lbl">Skeletons</span><span class="lbl-s">Build</span> <span class="badge" data-count="skeleton"></span></button>
       <button data-view="production"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 8l2-4 3 4M10 4l3 4M15 4l3 4"/></svg><span class="lbl">Production</span><span class="lbl-s">Make</span> <span class="badge" data-count="production"></span></button>
@@ -70,11 +71,18 @@
   </form>
 </div>
 
+<!-- Research add / edit panel (bottom sheet on phones, dialog on desktop) -->
+<div id="rpanel" class="rpanel hidden">
+  <div class="rpanel-backdrop"></div>
+  <form id="rform" class="rpanel-card" autocomplete="off" novalidate></form>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
 <script src="js/prompter.js"></script>
+<script src="js/research.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

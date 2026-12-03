@@ -564,3 +564,80 @@ body.presenting { overflow: hidden; }
   .card-head .sort-by { width: 100%; }
   .card-head .sort-by select { flex: 1; }
 }
+
+/* ── Research ─────────────────────────────────────────────────────────────── */
+.ref-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.ref-toolbar select { width: auto; }
+.ref-toolbar label { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+.ref-list { display: grid; gap: 12px; }
+.ref-list.short { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.ref-list.long { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.ref-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; cursor: pointer; display: grid; transition: border-color 0.15s; }
+.ref-card:hover { border-color: var(--muted); }
+.ref-card.short { grid-template-columns: 84px 1fr auto; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; }
+.ref-card.long { grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; }
+.ref-thumb { position: relative; background: var(--surface3); overflow: hidden; }
+.ref-card.short .ref-thumb { aspect-ratio: 9 / 16; border-radius: 8px; }
+.ref-card.long .ref-thumb { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+.ref-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ref-age { position: absolute; right: 5px; bottom: 5px; font-family: 'DM Mono', monospace; font-size: 0.65rem; background: rgba(0,0,0,0.8); color: #fff; padding: 1px 5px; border-radius: 4px; }
+.ref-body { min-width: 0; }
+.ref-card.long .ref-body { padding: 12px 0 14px 14px; }
+.ref-title { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ref-meta { font-size: 0.78rem; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ref-tags span { font-size: 0.7rem; color: var(--accent); background: rgba(232,212,77,0.1); padding: 1px 7px; border-radius: 999px; }
+.ref-nums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.ref-card.long .ref-nums { padding: 12px 14px 14px 8px; }
+.ref-x { font-family: 'DM Mono', monospace; font-size: 0.8rem; color: var(--good); }
+.ref-x.hot { color: var(--accent2); font-weight: 500; }
+.ref-score { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; line-height: 1; color: var(--accent); }
+.ref-score.blank { color: var(--muted); }
+.ref-nums small { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+.ref-foot { font-size: 0.78rem; margin-top: 18px; }
+
+/* Add / edit panel: centred dialog on desktop, bottom sheet on phones */
+.rpanel { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.rpanel.hidden { display: none; }
+.rpanel-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.65); opacity: 0; transition: opacity 0.2s; }
+.rpanel-card { position: relative; width: 100%; max-width: 620px; max-height: calc(100vh - 48px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+  padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; opacity: 0; transform: translateY(16px); transition: opacity 0.2s, transform 0.2s; overscroll-behavior: contain; }
+.rpanel.open .rpanel-backdrop { opacity: 1; }
+.rpanel.open .rpanel-card { opacity: 1; transform: none; }
+.rpanel .sheet-grab { display: none; }
+.rpanel .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.rpanel .sheet-count { font-size: 0.8rem; text-align: center; }
+.rf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rf-preview { border-radius: 10px; background: var(--surface2); border: 1px dashed var(--border); overflow: hidden; display: grid; place-items: center; color: var(--muted); font-size: 0.8rem; text-align: center; padding: 0; }
+.rf-preview.long { aspect-ratio: 16 / 9; }
+.rf-preview.short { height: 150px; }
+.rf-preview img { width: 100%; height: 100%; object-fit: cover; }
+.rf-preview.short img { width: auto; aspect-ratio: 9 / 16; }
+.rf-preview span { padding: 12px; }
+.rf-ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.rating { display: flex; gap: 4px; }
+.rating button { flex: 1; font: inherit; font-weight: 600; background: var(--surface2); color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 9px 0; cursor: pointer; }
+.rating button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.tag-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+.tag-box:focus-within { border-color: var(--accent); }
+.tag-box input { flex: 1; min-width: 140px; border: none !important; background: none !important; padding: 4px 6px !important; }
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; background: rgba(232,212,77,0.15); color: var(--accent); border-radius: 999px; padding: 3px 4px 3px 10px; }
+.tag-chip button { background: none; border: none; color: inherit; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 4px; }
+.rf-actions .btn.primary { padding: 12px 20px; }
+.rpanel-card > * { flex-shrink: 0; } /* the card scrolls; rows must keep their height */
+body.rpanel-open { overflow: hidden; }
+body.rpanel-open .fab { display: none; }
+
+@media (max-width: 640px) {
+  .ref-list.short, .ref-list.long { grid-template-columns: 1fr; }
+  .ref-card.short { grid-template-columns: 64px 1fr auto; gap: 10px; }
+  .ref-toolbar { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px 2px; scrollbar-width: none; }
+  .ref-toolbar::-webkit-scrollbar { display: none; }
+  .ref-toolbar select, .ref-toolbar label, .ref-toolbar .btn { flex-shrink: 0; }
+  .rpanel { padding: 0; align-items: flex-end; }
+  .rpanel-card { max-width: none; max-height: 92vh; border-radius: 20px 20px 0 0; padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); opacity: 1; }
+  .rpanel .sheet-grab { display: block; }
+  .rf-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .nav button { font-size: 0.6rem; }
+  .nav .ico { width: 22px; height: 22px; }
+}
