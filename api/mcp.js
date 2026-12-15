@@ -232,17 +232,19 @@ const TOOLS = [
   },
   {
     name: 'log_past_video',
-    description: 'Log a video or Short made before ScriptForge so it shows in Profile and is ranked with the rest. kind "long" creates a published idea; kind "short" adds to past Shorts, or updates the logged Short with the same url (only the analytics you pass change). Optional analytics — long: views, length (e.g. "12:34"), impressions, ctr, avgPct, avgDur, watchHours, likes, comments, subs. short: views, length, stayed (viewed vs swiped %), avgPct, avgDur (e.g. "0:18"), likes, comments, shares, subs.',
+    description: 'Log a video or Short made before ScriptForge so it shows in Profile and is ranked with the rest. kind "long" creates a published idea; kind "short" adds to past Shorts, or updates the logged Short with the same url (only the fields you pass change). Shorts also take hook, script, visual, audio. Optional analytics — long: views, length (e.g. "12:34"), impressions, ctr, avgPct, avgDur, watchHours, likes, comments, subs. short: views, length, stayed (viewed vs swiped %), avgPct, avgDur (e.g. "0:18"), likes, comments, shares, subs.',
     inputSchema: {
       type: 'object',
       properties: {
         kind: { type: 'string', enum: ['long', 'short'] }, title: str,
         date: { type: 'string', description: 'Posted on, YYYY-MM-DD' }, url: str,
+        hook: str, script: str, visual: str, audio: str,
         analytics: { type: 'object', properties: props(Array.from(new Set(LONG_METRICS.concat(SHORT_METRICS))), numOrStr) },
       },
       required: ['kind', 'title'],
     },
-    async run({ kind, title, date, url, analytics }) {
+    async run({ kind, title, date, url, analytics, ...rest }) {
+      const text = pick(rest, SHORT_TEXT.filter((k) => k !== 'title'));
       if (!String(title || '').trim()) throw new Error('title is required.');
       const a = pick(analytics || {}, kind === 'long' ? LONG_METRICS : SHORT_METRICS);
       if (kind === 'long') {
@@ -265,11 +267,12 @@ const TOOLS = [
       if (existing) {
         existing.title = title.trim();
         if (date) existing.date = date;
+        Object.assign(existing, text);
         existing.analytics = Object.assign({}, existing.analytics || {}, a);
         await setDoc('meta/settings', s);
         return { ok: true, kind, updated: true, id: existing.id, title: existing.title, analytics: existing.analytics };
       }
-      const short = { id: uid(), title: title.trim(), date: date || '', url: cleanUrl, analytics: a };
+      const short = { id: uid(), title: title.trim(), date: date || '', url: cleanUrl, ...text, analytics: a };
       s.pastShorts.push(short);
       await setDoc('meta/settings', s);
       return { ok: true, kind, id: short.id, title: short.title, analytics: a };
