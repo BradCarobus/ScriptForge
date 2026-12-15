@@ -151,7 +151,7 @@
   const METRICS = {
     long: [['views', 'Views'], ['length', 'Video length', 'dur'], ['impressions', 'Impressions'], ['ctr', 'CTR %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'dur'],
       ['watchHours', 'Watch hours'], ['likes', 'Likes'], ['comments', 'Comments'], ['subs', 'Subs gained']],
-    short: [['views', 'Views'], ['length', 'Video length', 'dur'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['likes', 'Likes'], ['comments', 'Comments'],
+    short: [['views', 'Views'], ['length', 'Video length', 'dur'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'dur'], ['likes', 'Likes'], ['comments', 'Comments'],
       ['shares', 'Shares'], ['subs', 'Subs gained']],
   };
   function num(v) { return v === '' || v == null || isNaN(+v) ? null : +v; }

@@ -130,7 +130,7 @@ const RESEARCH_NUMS = ['views', 'typical', 'subs'];
 const RESEARCH_TAGS = ['hookTypes', 'titlePatterns', 'thumbStyles'];
 const RESEARCH_RATINGS = ['hookRating', 'fitRating', 'titleRating', 'thumbRating', 'structureRating'];
 const LONG_METRICS = ['views', 'length', 'impressions', 'ctr', 'avgPct', 'avgDur', 'watchHours', 'likes', 'comments', 'subs'];
-const SHORT_METRICS = ['views', 'length', 'stayed', 'avgPct', 'likes', 'comments', 'shares', 'subs'];
+const SHORT_METRICS = ['views', 'length', 'stayed', 'avgPct', 'avgDur', 'likes', 'comments', 'shares', 'subs'];
 
 function pick(src, keys) {
   const o = {};
@@ -230,7 +230,7 @@ const TOOLS = [
   },
   {
     name: 'log_past_video',
-    description: 'Log a video or Short made before ScriptForge so it shows in Profile and is ranked with the rest. kind "long" creates a published idea; kind "short" adds to past Shorts. Optional analytics — long: views, length (e.g. "12:34"), impressions, ctr, avgPct, avgDur, watchHours, likes, comments, subs. short: views, length, stayed (viewed vs swiped %), avgPct, likes, comments, shares, subs.',
+    description: 'Log a video or Short made before ScriptForge so it shows in Profile and is ranked with the rest. kind "long" creates a published idea; kind "short" adds to past Shorts, or updates the logged Short with the same url (only the analytics you pass change). Optional analytics — long: views, length (e.g. "12:34"), impressions, ctr, avgPct, avgDur, watchHours, likes, comments, subs. short: views, length, stayed (viewed vs swiped %), avgPct, avgDur (e.g. "0:18"), likes, comments, shares, subs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -258,10 +258,33 @@ const TOOLS = [
       const s = (await getDoc('meta/settings')) || {};
       if (!Array.isArray(s.checklist)) s.checklist = DEFAULT_CHECKLIST.slice();
       s.pastShorts = s.pastShorts || [];
-      const short = { id: uid(), title: title.trim(), date: date || '', url: (url || '').trim(), analytics: a };
+      const cleanUrl = (url || '').trim();
+      const existing = cleanUrl && s.pastShorts.find((p) => (p.url || '').trim() === cleanUrl);
+      if (existing) {
+        existing.title = title.trim();
+        if (date) existing.date = date;
+        existing.analytics = Object.assign({}, existing.analytics || {}, a);
+        await setDoc('meta/settings', s);
+        return { ok: true, kind, updated: true, id: existing.id, title: existing.title, analytics: existing.analytics };
+      }
+      const short = { id: uid(), title: title.trim(), date: date || '', url: cleanUrl, analytics: a };
       s.pastShorts.push(short);
       await setDoc('meta/settings', s);
       return { ok: true, kind, id: short.id, title: short.title, analytics: a };
+    },
+  },
+  {
+    name: 'delete_past_short',
+    description: 'Remove one logged past Short from Profile by its id (from get_settings pastShorts).',
+    inputSchema: { type: 'object', properties: { id: str }, required: ['id'] },
+    async run({ id }) {
+      const s = (await getDoc('meta/settings')) || {};
+      const list = s.pastShorts || [];
+      const k = list.findIndex((p) => p.id === id);
+      if (k < 0) throw new Error(`No past Short with id ${id}`);
+      const [removed] = list.splice(k, 1);
+      await setDoc('meta/settings', s);
+      return { ok: true, removed: { id: removed.id, title: removed.title } };
     },
   },
 ];
