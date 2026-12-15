@@ -130,7 +130,9 @@ const RESEARCH_NUMS = ['views', 'typical', 'subs'];
 const RESEARCH_TAGS = ['hookTypes', 'titlePatterns', 'thumbStyles'];
 const RESEARCH_RATINGS = ['hookRating', 'fitRating', 'titleRating', 'thumbRating', 'structureRating'];
 const LONG_METRICS = ['views', 'length', 'impressions', 'ctr', 'avgPct', 'avgDur', 'watchHours', 'likes', 'comments', 'subs'];
-const SHORT_METRICS = ['views', 'length', 'stayed', 'avgPct', 'avgDur', 'likes', 'comments', 'shares', 'subs'];
+const LONG_TEXT = ['title', 'hook', 'stakes', 'promise', 'openLoops', 'resolution', 'cta', 'script', 'projectNotes', 'notes'];
+const SHORT_TEXT = ['title', 'hook', 'visual', 'audio', 'script'];
+const SHORT_METRICS =['views', 'length', 'stayed', 'avgPct', 'avgDur', 'likes', 'comments', 'shares', 'subs'];
 
 function pick(src, keys) {
   const o = {};
@@ -271,6 +273,67 @@ const TOOLS = [
       s.pastShorts.push(short);
       await setDoc('meta/settings', s);
       return { ok: true, kind, id: short.id, title: short.title, analytics: a };
+    },
+  },
+  {
+    name: 'update_posted_video',
+    description: 'Edit a posted video or Short. Only the fields you pass change; analytics are merged. kind "long": id is the published idea id (list_ideas status "published"); fields title, hook, stakes, promise, openLoops, resolution, cta, script, projectNotes, notes, date, url. kind "short": id is a logged past Short id (get_settings pastShorts) or a Short id inside an idea (get_idea prod.shorts); fields title, hook, visual, audio, script, date, url. analytics uses the same keys as log_past_video, plus notes ("what worked / what didn\'t").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['long', 'short'] }, id: str,
+        ...props(LONG_TEXT.concat(SHORT_TEXT, ['date', 'url']).filter((k, i, a) => a.indexOf(k) === i), str),
+        analytics: { type: 'object', properties: { ...props(Array.from(new Set(LONG_METRICS.concat(SHORT_METRICS))), numOrStr), notes: str } },
+      },
+      required: ['kind', 'id'],
+    },
+    async run(args) {
+      const { kind, id } = args;
+      const metrics = (kind === 'long' ? LONG_METRICS : SHORT_METRICS).concat('notes');
+      const a = pick(args.analytics || {}, metrics);
+      if (kind === 'long') {
+        const path = `ideas/${encodeURIComponent(id)}`;
+        const d = await getDoc(path);
+        if (!d || d.kind === 'research' || d.status !== 'published') throw new Error(`No published video with id ${id}`);
+        d.prod = d.prod || blankProd(d);
+        const f = pick(args, LONG_TEXT);
+        if (f.title !== undefined) {
+          d.title = f.title;
+          const titles = d.prod.titles = d.prod.titles || [];
+          const picked = titles.find((x) => x.pick);
+          if (picked) picked.text = f.title; else titles.unshift({ id: uid(), text: f.title, pick: true });
+          delete f.title;
+        }
+        if (f.notes !== undefined) { d.notes = f.notes; delete f.notes; }
+        Object.assign(d.prod, f);
+        if (args.date !== undefined) { d.prod.publishDate = args.date; if (args.date) d.publishedAt = new Date(args.date).getTime(); }
+        if (args.url !== undefined) d.prod.publishedUrl = args.url.trim();
+        d.analytics = Object.assign({}, d.analytics || {}, a);
+        d.updatedAt = Date.now();
+        await setDoc(path, d);
+        return { ok: true, kind, id, title: d.title, prod: stripImages(pick(d.prod, LONG_TEXT.concat(['publishDate', 'publishedUrl']))), analytics: d.analytics };
+      }
+      const f = pick(args, SHORT_TEXT);
+      const s = (await getDoc('meta/settings')) || {};
+      const past = (s.pastShorts || []).find((p) => p.id === id);
+      if (past) {
+        Object.assign(past, f);
+        if (args.date !== undefined) past.date = args.date;
+        if (args.url !== undefined) past.url = args.url.trim();
+        past.analytics = Object.assign({}, past.analytics || {}, a);
+        await setDoc('meta/settings', s);
+        return { ok: true, kind, id, short: stripImages(past) };
+      }
+      const owner = (await allDocs()).find((d) => d.kind !== 'research' && d.prod && (d.prod.shorts || []).some((x) => x.id === id));
+      if (!owner) throw new Error(`No posted Short with id ${id}`);
+      const sh = owner.prod.shorts.find((x) => x.id === id);
+      Object.assign(sh, f);
+      if (args.date !== undefined) sh.postedDate = args.date;
+      if (args.url !== undefined) sh.url = args.url.trim();
+      sh.analytics = Object.assign({}, sh.analytics || {}, a);
+      owner.updatedAt = Date.now();
+      await setDoc(`ideas/${encodeURIComponent(owner.id)}`, owner);
+      return { ok: true, kind, id, ideaId: owner.id, short: stripImages(sh) };
     },
   },
   {
