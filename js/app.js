@@ -245,6 +245,50 @@
     views: ['views', (a) => (num(a.views) > 0 ? Math.log10(num(a.views)) : null)],
     subs: ['subs gained', (a) => (num(a.views) > 0 && num(a.subs) != null ? (num(a.subs) / num(a.views)) * 1000 : null)],
   };
+  // Shorts scores: what moves a Short past each view wall, against your own Shorts.
+  // hook = z(viewed vs swiped %) — gets it out of the ~1K view jail
+  // retention = ½·z(avg view duration) + ½·z(avg % viewed) — gets it past ~6K
+  // engagement = z(log₁₀ of (likes + 2·comments + 3·shares + 5·subs) per 1K views) — what makes it blow up
+  // score = 0.35·hook + 0.30·retention + 0.25·engagement + 0.10·z(log₁₀ views)
+  const SHORT_COMPUTED = [['score', 'Shorts score'], ['hookScore', 'Hook score (swipe)'], ['retScore', 'Retention score'], ['engScore', 'Engagement score']];
+  function engPer1k(a) {
+    const v = num(a.views);
+    if (!(v > 0) || num(a.likes) == null) return null;
+    const e = (num(a.likes) || 0) + 2 * (num(a.comments) || 0) + 3 * (num(a.shares) || 0) + 5 * (num(a.subs) || 0);
+    return Math.log10(1 + (e / v) * 1000);
+  }
+  const SHORT_Z_PARTS = {
+    stayed: ['viewed vs swiped %', (a) => num(a.stayed)],
+    dur: ['avg view duration', (a) => parseDur(a.avgDur, 'short')],
+    pct: ['avg % viewed', (a) => num(a.avgPct)],
+    eng: ['likes', engPer1k],
+    views: ['views', (a) => (num(a.views) > 0 ? Math.log10(num(a.views)) : null)],
+  };
+  function shortScores(items) {
+    const z = zFns(items, SHORT_Z_PARTS);
+    const out = {};
+    items.forEach((it) => {
+      const c = {}; Object.keys(SHORT_Z_PARTS).forEach((k) => { c[k] = z[k](it.a); });
+      const ret = c.dur != null && c.pct != null ? (c.dur + c.pct) / 2 : c.dur != null ? c.dur : c.pct;
+      const missing = ['stayed', 'eng', 'views'].filter((k) => c[k] == null).map((k) => SHORT_Z_PARTS[k][0]);
+      if (ret == null) missing.push('avg view duration');
+      out[it.key] = {
+        score: missing.length ? null : 0.35 * c.stayed + 0.30 * ret + 0.25 * c.eng + 0.10 * c.views,
+        hookScore: c.stayed, retScore: ret, engScore: c.eng, missing,
+      };
+    });
+    return out;
+  }
+  function zFns(items, parts) {
+    const z = {};
+    Object.entries(parts).forEach(([k, [, f]]) => {
+      const xs = items.map((it) => f(it.a)).filter((v) => v != null);
+      const mean = xs.reduce((s, v) => s + v, 0) / (xs.length || 1);
+      const sd = Math.sqrt(xs.reduce((s, v) => s + (v - mean) ** 2, 0) / (xs.length || 1));
+      z[k] = (a) => { const v = f(a); return v == null ? null : sd > 0 ? (v - mean) / sd : 0; };
+    });
+    return z;
+  }
   function zScores(items) {
     const z = {};
     Object.entries(Z_PARTS).forEach(([k, [, f]]) => {
@@ -1172,8 +1216,8 @@
     const st = state.profile;
     const tab = st.tab === 'short' ? 'short' : 'long';
     const items = profileItems(tab);
-    const computed = tab === 'long' ? COMPUTED : [];
-    const zs = tab === 'long' ? zScores(items) : {};
+    const computed = tab === 'long' ? COMPUTED : SHORT_COMPUTED;
+    const zs = tab === 'long' ? zScores(items) : shortScores(items);
     const metrics = METRICS[tab];
     if (st.sort !== 'date' && !metrics.concat(computed).find((m) => m[0] === st.sort)) st.sort = 'views';
     const isZ = computed.some((m) => m[0] === st.sort);
@@ -1200,7 +1244,7 @@
     const sortLabel = st.sort === 'date' ? '' : (METRICS[tab].concat(computed).find((m) => m[0] === st.sort) || [])[1];
     const longN = byStatus('published').length;
     const shortN = profileItems('short').length;
-    const scoreChip = (it) => (tab === 'long' && st.sort !== 'score' && zs[it.key].score != null ? `<span>Score <strong>${fmtZ(zs[it.key].score)}</strong></span>` : '');
+    const scoreChip = (it) => (st.sort !== 'score' && zs[it.key].score != null ? `<span>Score <strong>${fmtZ(zs[it.key].score)}</strong></span>` : '');
     const chips = (it) => scoreChip(it) + METRICS[tab].filter(([k]) => k !== 'views' && k !== st.sort && it.a[k] !== '' && it.a[k] != null)
       .slice(0, 4).map(([k, l, t]) => `<span>${l.replace(' %', '')} <strong>${t === 'dur' ? esc(parseDur(it.a[k], tab) != null ? fmtDur(parseDur(it.a[k], tab)) : it.a[k]) : fmt(num(it.a[k])) + (/%/.test(l) ? '%' : '')}</strong></span>`).join('');
 
@@ -1249,13 +1293,13 @@
               <div class="sub">${it.date ? esc(it.date) : 'No date'}${it.sub ? ' · ' + esc(it.sub) : ''}</div>
               ${st.sort !== 'date' ? `<div class="perf-bar ${isZ && v != null && v < 0 ? 'neg' : ''}"><div style="width:${barPct(v)}%"></div></div>` : ''}
             </div>
-            <div class="perf-num" ${isZ && v == null ? `title="Needs ${esc(zs[it.key].missing.join(', '))}"` : ''}>${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : isZ ? `<strong>${fmtZ(v)}</strong><span>${st.sort === 'score' ? 'score' : st.sort === 'titleScore' ? 'title/thumb' : 'structure'}</span>` : `<strong>${(METRICS[tab].find((m) => m[0] === st.sort) || [])[2] === 'dur' ? fmtDur(v) : fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
+            <div class="perf-num" ${isZ && v == null ? `title="Needs ${esc(zs[it.key].missing.join(', '))}"` : ''}>${st.sort === 'date' ? `<strong>${fmt(num(it.a.views))}</strong><span>views</span>` : isZ ? `<strong>${fmtZ(v)}</strong><span>${st.sort === 'score' ? 'score' : { titleScore: 'title/thumb', structScore: 'structure', hookScore: 'hook', retScore: 'retention', engScore: 'engagement' }[st.sort]}</span>` : `<strong>${(METRICS[tab].find((m) => m[0] === st.sort) || [])[2] === 'dur' ? fmtDur(v) : fmt(v)}${v != null && /%/.test(sortLabel) ? '%' : ''}</strong><span>${esc(sortLabel.replace(' %', '').toLowerCase())}</span>`}</div>
             ${perfBadge(num(it.a.views), med)}
           </div>
           ${isZ && v == null ? `<div class="metric-chips"><span>Needs ${esc(zs[it.key].missing.join(', '))} for this score</span></div>` : chips(it) ? `<div class="metric-chips">${chips(it)}</div>` : ''}
           ${open ? statForm(it, tab) : ''}
         </div>`;
-      }).join('')}</div>${tab === 'long' ? `<p class="muted ref-foot">Overall score = 0.25·z(CTR) + 0.30·z(avg % viewed) + 0.25·z(log₁₀ views) + 0.20·z(subs gained per 1K views). Title/thumbnail score = z(CTR); structure score = z(avg % viewed). z means how far above (+) or below (−) your channel's average a video is, in standard deviations, compared with your other logged long-form videos, so 0 is average. Scores update as you log more videos.</p>` : ''}` : `<div class="empty"><strong>No ${tab === 'long' ? 'published videos' : 'posted shorts'} yet</strong>${tab === 'long' ? 'Mark a video published in Production, or log a past one below.' : 'Tick “Done — posted” on a short, or log a past one below.'}</div>`}
+      }).join('')}</div>${tab === 'long' ? `<p class="muted ref-foot">Overall score = 0.25·z(CTR) + 0.30·z(avg % viewed) + 0.25·z(log₁₀ views) + 0.20·z(subs gained per 1K views). Title/thumbnail score = z(CTR); structure score = z(avg % viewed). z means how far above (+) or below (−) your channel's average a video is, in standard deviations, compared with your other logged long-form videos, so 0 is average. Scores update as you log more videos.</p>` : `<p class="muted ref-foot">Shorts score = 0.35·hook + 0.30·retention + 0.25·engagement + 0.10·z(log₁₀ views). Hook = z(viewed vs swiped %), what gets a Short out of the ~1K view jail. Retention = average of z(avg view duration) and z(avg % viewed), what gets it past ~6K. Engagement = z(log₁₀ of (likes + 2·comments + 3·shares + 5·subs gained) per 1K views), what makes it blow up. Each z is how far above (+) or below (−) your average Short it is, so 0 is average; views count only a little, so a small Short that nailed all three can still rank #1.</p>`}` : `<div class="empty"><strong>No ${tab === 'long' ? 'published videos' : 'posted shorts'} yet</strong>${tab === 'long' ? 'Mark a video published in Production, or log a past one below.' : 'Tick “Done — posted” on a short, or log a past one below.'}</div>`}
     </div>
 
     <div class="card">
