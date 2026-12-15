@@ -36,7 +36,7 @@ Data lives in two places: the `ideas` collection (one document per idea) and `me
 
 ## Claude connector
 
-`api/mcp.js` is a small MCP server that Vercel hosts next to the site. It lets Claude see everything (ideas, skeletons, scripts, research, stats, past Shorts), edit skeletons and research, and log past videos. It writes to the same Firestore database, so changes show up in the open app live.
+`api/mcp.js` is a small MCP server that Vercel hosts next to the site. It lets Claude see everything (ideas, skeletons, scripts, research, stats, past Shorts), edit skeletons and research, log past videos, and edit any posted video or Short (title, hook, script, links, analytics). It writes to the same Firestore database, so changes show up in the open app live.
 
 1. Vercel → Project → Settings → Environment Variables: add `SF_MCP_KEY` (a long random string), then redeploy.
 2. Claude → Settings → Connectors → Add custom connector, URL: `https://<your-site>/api/mcp?key=<SF_MCP_KEY>`.

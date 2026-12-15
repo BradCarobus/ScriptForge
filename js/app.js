@@ -151,7 +151,7 @@
   const METRICS = {
     long: [['views', 'Views'], ['length', 'Video length', 'dur'], ['impressions', 'Impressions'], ['ctr', 'CTR %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'dur'],
       ['watchHours', 'Watch hours'], ['likes', 'Likes'], ['comments', 'Comments'], ['subs', 'Subs gained']],
-    short: [['views', 'Views'], ['length', 'Video length', 'dur'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['likes', 'Likes'], ['comments', 'Comments'],
+    short: [['views', 'Views'], ['length', 'Video length', 'dur'], ['stayed', 'Viewed vs swiped %'], ['avgPct', 'Avg % viewed'], ['avgDur', 'Avg view duration', 'dur'], ['likes', 'Likes'], ['comments', 'Comments'],
       ['shares', 'Shares'], ['subs', 'Subs gained']],
   };
   function num(v) { return v === '' || v == null || isNaN(+v) ? null : +v; }
@@ -223,16 +223,16 @@
       return byStatus('published').map((i) => ({
         key: i.id, title: pickedTitle(i), a: i.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: 'analytics', tr: i.transcript, tPath: 'transcript',
         date: (i.prod && i.prod.publishDate) || isoDay(i.publishedAt), url: i.prod && i.prod.publishedUrl,
-        datePath: 'prod.publishDate', urlPath: 'prod.publishedUrl', sub: i.past ? 'Logged past video' : '', idea: i,
+        datePath: 'prod.publishDate', urlPath: 'prod.publishedUrl', hookPath: 'prod.hook', scriptPath: 'prod.script', hook: i.prod && i.prod.hook, script: i.prod && i.prod.script, sub: i.past ? 'Logged past video' : '', idea: i,
       }));
     }
     const fromVideos = allShorts().filter((x) => x.s.done).map(({ i, s, n }) => ({
       key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: `data-id="${i.id}"`, bind: 'bind', base: `prod.shorts.${n}.analytics`, tr: s.transcript, tPath: `prod.shorts.${n}.transcript`,
-      date: s.postedDate || isoDay(s.doneAt), url: s.url, datePath: `prod.shorts.${n}.postedDate`, urlPath: `prod.shorts.${n}.url`, sub: 'For: ' + pickedTitle(i),
+      date: s.postedDate || isoDay(s.doneAt), url: s.url, datePath: `prod.shorts.${n}.postedDate`, urlPath: `prod.shorts.${n}.url`, hookPath: `prod.shorts.${n}.hook`, scriptPath: `prod.shorts.${n}.script`, hook: s.hook, script: s.script, sub: 'For: ' + pickedTitle(i),
     }));
     const past = profileSettings().pastShorts.map((s, k) => ({
       key: s.id, title: s.title || 'Untitled short', a: s.analytics || {}, host: '', bind: 'sbind', base: `pastShorts.${k}.analytics`, tr: s.transcript, tPath: `pastShorts.${k}.transcript`,
-      date: s.date, url: s.url, datePath: `pastShorts.${k}.date`, urlPath: `pastShorts.${k}.url`, sub: 'Logged past short', pastK: k,
+      date: s.date, url: s.url, datePath: `pastShorts.${k}.date`, urlPath: `pastShorts.${k}.url`, hookPath: `pastShorts.${k}.hook`, scriptPath: `pastShorts.${k}.script`, hook: s.hook, script: s.script, sub: 'Logged past short', pastK: k,
     }));
     return fromVideos.concat(past);
   }
@@ -1137,6 +1137,10 @@
         <label class="stat-field"><span>Posted on</span><input type="date" data-${it.bind}="${it.datePath}" value="${esc(it.date)}"></label>
         <label class="stat-field"><span>Link</span><input type="url" data-${it.bind}="${it.urlPath}" value="${esc(it.url)}" placeholder="https://…"></label>
       </div>
+      <label class="stat-field" style="margin-top:12px"><span>Hook</span>
+        <textarea data-${it.bind}="${it.hookPath}" rows="2" placeholder="The opening line or first shot">${esc(it.hook)}</textarea></label>
+      <label class="stat-field" style="margin-top:12px"><span>Script</span>
+        <textarea data-${it.bind}="${it.scriptPath}" rows="${tab === 'short' ? 5 : 8}" placeholder="What was said">${esc(it.script)}</textarea></label>
       <label class="stat-field" style="margin-top:12px"><span>What worked / what didn't</span>
         <textarea data-${it.bind}="${it.base}.notes" rows="2" placeholder="Hook landed? Thumbnail? Topic? Timing?">${esc(it.a.notes)}</textarea></label>
       <div class="transcript-box">
